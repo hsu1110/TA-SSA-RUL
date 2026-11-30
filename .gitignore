@@ -1,0 +1,15 @@
+﻿# Python 環境與快取
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 大型資料集與實驗產出
+data/raw/
+data/processed/
+outputs/checkpoints/
+outputs/results/*.npz
+
+# 外部參考專案（避免嵌套 .git 衝突，僅保留自己的筆記）
+refs/*
+!refs/SSA_NOTES.md

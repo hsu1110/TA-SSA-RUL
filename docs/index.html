@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TA-SSA: Transition-Aware Significant-Subspace Alignment</title>
+  <style>
+    /* =========================================================================
+       Publication-Grade Single-Page Academic Poster (Zero External Dependencies)
+       ========================================================================= */
+    :root {
+      /* Unified Semantic Phase Palette */
+      --h-accent: #2563eb;
+      --h-fill: #dbeafe;
+      --h-text: #1d4ed8;
+
+      --t-accent: #d97706;
+      --t-fill: #fef3c7;
+      --t-text: #b45309;
+
+      --d-accent: #e11d48;
+      --d-fill: #ffe4e6;
+      --d-text: #be123c;
+
+      /* Neutral Slate Academic Palette */
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --slate-300: #cbd5e1;
+      --slate-200: #e2e8f0;
+      --slate-50: #f8fafc;
+      --white: #ffffff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--slate-200);
+      color: var(--slate-900);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      padding: 12px;
+    }
+
+    /* Mathematical Notation & Windows-Safe Accents */
+    i, .math {
+      font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+      font-style: italic;
+    }
+
+    .acc {
+      position: relative;
+      display: inline-block;
+      font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+      font-style: normal;
+      line-height: 1;
+    }
+
+    .acc-hat::before {
+      content: "\02C6";
+      position: absolute;
+      left: 50%;
+      top: -0.44em;
+      transform: translateX(-50%);
+      font-size: 0.92em;
+      font-style: normal;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .acc-tilde::before {
+      content: "\02DC";
+      position: absolute;
+      left: 50%;
+      top: -0.46em;
+      transform: translateX(-50%);
+      font-size: 0.92em;
+      font-style: normal;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    sub, sup {
+      font-size: 72%;
+      line-height: 0;
+      position: relative;
+      vertical-align: baseline;
+    }
+    sup { top: -0.44em; }
+    sub { bottom: -0.22em; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--slate-50);
+      color: var(--slate-900);
+      border: 1px solid var(--slate-200);
+      border-radius: 4px;
+      padding: 0.5px 4px;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* =========================================================================
+       Poster Frame & Top Header Banner
+       ========================================================================= */
+    .poster {
+      max-width: 1520px;
+      margin: 0 auto;
+      background: var(--slate-50);
+      border: 1px solid var(--slate-300);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 16px 36px -14px rgba(15, 23, 42, 0.16);
+    }
+
+    .poster-header {
+      background: linear-gradient(100deg, var(--slate-900) 0%, #1e3a8a 100%);
+      color: var(--white);
+      padding: 12px 20px 11px;
+      border-bottom: 3px solid var(--h-accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .header-title-wrap {
+      flex: 1 1 660px;
+      min-width: 0;
+    }
+
+    .poster-header h1 {
+      margin: 0;
+      font-size: clamp(16px, 1.38vw, 21px);
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      line-height: 1.24;
+    }
+
+    .poster-header p {
+      margin: 3px 0 0;
+      font-size: clamp(11.5px, 0.92vw, 13.8px);
+      font-weight: 600;
+      color: #dbeafe;
+      letter-spacing: 0.02em;
+    }
+
+    .header-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
+    .h-badge {
+      font-size: 10.2px;
+      font-weight: 700;
+      color: var(--white);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3.5px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       3x3 Bento Grid
+       ========================================================================= */
+    .bento-grid {
+      padding: 9px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      align-items: stretch;
+    }
+
+    .card {
+      background: var(--white);
+      border: 1px solid var(--slate-300);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .card-head {
+      background: var(--slate-900);
+      color: var(--white);
+      padding: 6px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .card-head h2 {
+      margin: 0;
+      font-size: 12.6px;
+      font-weight: 800;
+      letter-spacing: 0.015em;
+    }
+
+    .card-en {
+      font-size: 9.4px;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .card-body {
+      padding: 8.5px 10px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6.5px;
+      min-height: 0;
+    }
+
+    /* =========================================================================
+       Shared Compact Academic Elements
+       ========================================================================= */
+    .bullet-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5.5px;
+      font-size: 11px;
+      color: var(--slate-700);
+    }
+
+    .bullet-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6.5px;
+      line-height: 1.4;
+    }
+
+    .dot {
+      width: 5.5px;
+      height: 5.5px;
+      border-radius: 50%;
+      margin-top: 5.5px;
+      flex-shrink: 0;
+    }
+
+    .svg-frame {
+      background: var(--white);
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      padding: 4px 5px;
+    }
+
+    /* Card 1: Constraint Strip */
+    .chip-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5.5px;
+    }
+
+    .mini-chip {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 7px;
+      padding: 5.5px 6px;
+      text-align: center;
+    }
+
+    .mini-chip strong {
+      display: block;
+      font-size: 10.3px;
+      color: var(--h-text);
+      margin-bottom: 1px;
+    }
+
+    .mini-chip span {
+      display: block;
+      font-size: 9.6px;
+      color: var(--slate-500);
+      line-height: 1.28;
+    }
+
+    .boundary-note {
+      background: var(--h-fill);
+      border: 1px solid #93c5fd;
+      border-left: 3.5px solid var(--h-accent);
+      border-radius: 7px;
+      padding: 6px 8.5px;
+      font-size: 10.6px;
+      color: #1e3a8a;
+      line-height: 1.38;
+    }
+
+    /* Card 2: Pain Points Stack */
+    .pain-stack {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6.5px;
+      flex: 1;
+    }
+
+    .pain-box {
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 10.8px;
+      line-height: 1.4;
+      color: var(--slate-700);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .pain-box h3 {
+      margin: 0 0 2px;
+      font-size: 11.1px;
+      font-weight: 800;
+    }
+
+    .pain-purple {
+      background: #f5f3ff;
+      border: 1px solid #ddd6fe;
+      border-left: 3.5px solid #7c3aed;
+    }
+    .pain-purple h3 { color: #5b21b6; }
+
+    .pain-amber {
+      background: var(--t-fill);
+      border: 1px solid #fcd34d;
+      border-left: 3.5px solid var(--t-accent);
+    }
+    .pain-amber h3 { color: var(--t-text); }
+
+    .pain-rose {
+      background: var(--d-fill);
+      border: 1px solid #fda4af;
+      border-left: 3.5px solid var(--d-accent);
+    }
+    .pain-rose h3 { color: var(--d-text); }
+
+    /* Card 4: Equation Boxes */
+    .eq-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 4.5px;
+    }
+
+    .eq-box {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-left: 3px solid var(--h-accent);
+      border-radius: 6px;
+      padding: 5px 7.5px;
+      font-size: 10.3px;
+      color: var(--slate-900);
+      line-height: 1.42;
+    }
+
+    .eq-box.eq-amber { border-left-color: var(--t-accent); }
+    .eq-box.eq-rose  { border-left-color: var(--d-accent); }
+
+    .eq-label {
+      font-weight: 800;
+      color: var(--slate-800);
+      margin-right: 4px;
+    }
+
+    /* Card 6: RQs & Contribution */
+    .rq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .rq-item {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 7px;
+      padding: 6.5px 8.5px;
+      font-size: 10.8px;
+      color: var(--slate-700);
+      line-height: 1.38;
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+
+    .rq-tag {
+      background: var(--slate-900);
+      color: var(--white);
+      font-size: 9.6px;
+      font-weight: 800;
+      padding: 1.5px 5.5px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .contrib-box {
+      background: var(--h-fill);
+      border: 1px solid #93c5fd;
+      border-left: 3.5px solid var(--h-accent);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 10.8px;
+      color: #1e3a8a;
+      line-height: 1.4;
+    }
+
+    /* Card 7: Experimental Design & 5 Ablations */
+    .exp-block {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 7px;
+      padding: 5.5px 8px;
+      font-size: 10.5px;
+      color: var(--slate-700);
+      line-height: 1.38;
+    }
+
+    .abl-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 3px;
+      margin-top: 4px;
+    }
+
+    .abl-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 10.3px;
+      padding: 2.5px 5px;
+      background: var(--white);
+      border: 1px solid var(--slate-200);
+      border-radius: 5px;
+    }
+
+    .abl-idx {
+      font-weight: 800;
+      color: var(--h-text);
+      min-width: 14px;
+    }
+
+    .abl-name {
+      font-weight: 800;
+      color: var(--slate-900);
+      white-space: nowrap;
+    }
+
+    .abl-desc {
+      color: var(--slate-500);
+      font-size: 10px;
+    }
+
+    /* Card 9: Datasets Table & Links */
+    .ds-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      line-height: 1.36;
+      border: 1px solid var(--slate-200);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+
+    .ds-table th {
+      background: var(--slate-800);
+      color: var(--white);
+      font-weight: 800;
+      text-align: left;
+      padding: 5px 7px;
+      font-size: 10.2px;
+    }
+
+    .ds-table td {
+      padding: 6px 7px;
+      border-top: 1px solid var(--slate-200);
+      vertical-align: top;
+      color: var(--slate-700);
+      background: var(--white);
+    }
+
+    .ds-name {
+      font-weight: 800;
+      color: var(--slate-900);
+      white-space: nowrap;
+    }
+
+    .repo-section {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 7px;
+      padding: 6.5px 8px;
+    }
+
+    .repo-title {
+      font-size: 10.4px;
+      font-weight: 800;
+      color: var(--slate-900);
+      margin-bottom: 5px;
+    }
+
+    .repo-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .repo-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--h-text);
+      background: var(--h-fill);
+      border: 1px solid #93c5fd;
+      border-radius: 999px;
+      padding: 2.5px 8px;
+      text-decoration: none;
+    }
+
+    .repo-link:hover, .repo-link:focus-visible {
+      background: #bfdbfe;
+      color: var(--slate-900);
+      text-decoration: underline;
+    }
+
+    /* =========================================================================
+       Responsive Fallback (Mobile / Tablet)
+       ========================================================================= */
+    @media (max-width: 1120px) {
+      .bento-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 8px; }
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+      .chip-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* =========================================================================
+       Print-Ready Single-Page A3 Landscape Vector PDF
+       ========================================================================= */
+    @media print {
+      @page {
+        size: A3 landscape;
+        margin: 8mm;
+      }
+      html, body {
+        background: var(--white) !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .poster {
+        max-width: 100% !important;
+        width: 100% !important;
+        border: 1px solid var(--slate-300) !important;
+        border-radius: 8px !important;
+        box-shadow: none !important;
+      }
+      .poster-header {
+        padding: 9px 16px 8px !important;
+      }
+      .bento-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        padding: 7px !important;
+        gap: 7px !important;
+      }
+      .card {
+        break-inside: avoid;
+      }
+      .card-body {
+        padding: 7px 8.5px !important;
+        gap: 5px !important;
+      }
+      .repo-link {
+        text-decoration: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="poster">
+    <!-- =======================================================================
+         TOP HEADER BANNER
+         ======================================================================= -->
+    <header class="poster-header">
+      <div class="header-title-wrap">
+        <h1>TA-SSA: Transition-Aware Significant-Subspace Alignment</h1>
+        <p>跨工況軸承剩餘壽命（RUL）預測之線上無來源測試時適應研究提案</p>
+      </div>
+      <div class="header-badges" aria-label="研究關鍵規格">
+        <span class="h-badge">Online Source-Free TTA</span>
+        <span class="h-badge">Cross-Condition Extrapolation</span>
+        <span class="h-badge">1D-ResNet / WDCNN</span>
+        <span class="h-badge">XJTU-SY &amp; PRONOSTIA</span>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         3x3 BENTO GRID (9 CARDS)
+         ======================================================================= -->
+    <section class="bento-grid">
+
+      <!-- =====================================================================
+           [Card 1] 1. 研究背景與問題定義
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>1. 研究背景與問題定義</h2>
+          <span class="card-en">Background</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list">
+            <li>
+              <span class="dot" style="background:var(--h-accent);"></span>
+              <span><strong>跨工況外插偏移</strong>：已知工況 (Ω<sub>S</sub>) 訓練之模型部署至未知工況 (Ω<sub>T</sub>)，因轉速與負載偏移導致 RUL 嚴重失真。</span>
+            </li>
+            <li>
+              <span class="dot" style="background:var(--t-accent);"></span>
+              <span><strong>Online Source-Free TTA</strong>：測試階段禁止存取來源原始訊號、無目標標籤、依時序逐批推論更新；假設上機初期 <i>t</i> ∈ [0, <i>T</i><sub>0</sub>] 為健康態。</span>
+            </li>
+            <li>
+              <span class="dot" style="background:var(--d-accent);"></span>
+              <span><strong>非 i.i.d. 單調退化</strong>：軸承全壽命歷經健康 (H) → 過渡 (T) → 退化 (D)，破壞傳統靜態獨立分布假設。</span>
+            </li>
+          </ul>
+
+          <div class="chip-row">
+            <div class="mini-chip">
+              <strong>Source-Free</strong>
+              <span>零來源原始資料</span>
+            </div>
+            <div class="mini-chip">
+              <strong>Zero Labels</strong>
+              <span>目標域全程無標註</span>
+            </div>
+            <div class="mini-chip">
+              <strong>Non-i.i.d. Stream</strong>
+              <span>嚴格保序逐批串流</span>
+            </div>
+          </div>
+
+          <div class="boundary-note">
+            <strong>核心假設</strong>：目標軸承啟動於初期健康視窗 <i>t</i> ∈ [0, <i>T</i><sub>0</sub>]，依此建立 Ω<sub>T</sub> 自身基準並連續推論至完全失效。
+          </div>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 2] 2. 現有方法核心痛點
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>2. 現有方法核心痛點</h2>
+          <span class="card-en">Limitations</span>
+        </div>
+        <div class="card-body">
+          <div class="pain-stack">
+            <div class="pain-box pain-purple">
+              <h3>① 基準 SSA (ICLR 2025) 過度對齊</h3>
+              強制對齊「全壽命混合分布」，開機健康期被拉低至半衰期，後期退化斜率亦遭壓平。
+            </div>
+            <div class="pain-box pain-amber">
+              <h3>② 單點硬切法 (Hard FPT) 脆弱</h3>
+              門檻 {0, 1} 硬切換對偵測誤差極敏感，切早校準不足、切晚洗掉早期退化，易生預測斷崖。
+            </div>
+            <div class="pain-box pain-rose">
+              <h3>③ KL 散度數值震盪</h3>
+              純健康期特徵變異數 λ<sup>H</sup> 極小，KL 分母趨近零易引發梯度爆炸。
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 3] 3. 過渡區間與三階段動態（區分 t_FPT 與 [τ̂_L, τ̂_U] + 零碰撞座標）
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>3. 過渡區間與三階段動態</h2>
+          <span class="card-en">Transition Dynamics</span>
+        </div>
+        <div class="card-body">
+          <div class="svg-frame">
+            <svg viewBox="0 0 460 206" role="img" aria-label="真實轉折點 t_FPT 與線上估計過渡區間 T [τ̂_L, τ̂_U] 三階段軟門控 γ_t 動態對比圖">
+              <defs>
+                <marker id="ax3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#0f172a"/>
+                </marker>
+              </defs>
+
+              <!-- Three Shaded Phase Bands: H (44..196) / T (196..292) / D (292..444) -->
+              <rect x="44" y="22" width="152" height="146" fill="#dbeafe" fill-opacity="0.72"/>
+              <rect x="196" y="22" width="96" height="146" fill="#fef3c7" fill-opacity="0.88"/>
+              <rect x="292" y="22" width="152" height="146" fill="#ffe4e6" fill-opacity="0.70"/>
+
+              <!-- Initial Baseline Window Highlight Strip [0, T_0] inside H -->
+              <rect x="44" y="22" width="38" height="146" fill="#2563eb" fill-opacity="0.09"/>
+              <line x1="82" y1="54" x2="82" y2="168" stroke="#2563eb" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+
+              <!-- Vertical Dashed Boundaries at τ̂_L (196) and τ̂_U (292) -->
+              <line x1="196" y1="22" x2="196" y2="173" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/>
+              <line x1="292" y1="22" x2="292" y2="173" stroke="#e11d48" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+              <!-- Band Titles (Clean Top Strip y=22..50) -->
+              <text x="120" y="34.5" text-anchor="middle" font-size="9.6" font-weight="800" fill="#1d4ed8">H 健康期</text>
+              <text x="120" y="46.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#2563eb">
+                γ<tspan dy="2" font-size="72%">t</tspan><tspan dy="-2"> &gt; 0.95</tspan>
+              </text>
+
+              <!-- T Band Title with Crisp Vector Hats on τ̂_L and τ̂_U -->
+              <text x="239" y="34.5" text-anchor="end" font-size="9.3" font-weight="800" fill="#b45309">過渡區間</text>
+              <text x="242" y="34.5" text-anchor="start" font-size="9.3" font-weight="800" fill="#b45309">T [</text>
+              <text x="256.5" y="34.5" text-anchor="middle" font-size="9.3" font-weight="800" fill="#b45309">τ</text>
+              <path d="M254,27.0 L256.5,25.0 L259,27.0" fill="none" stroke="#b45309" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="260.4" y="36.5" text-anchor="start" font-size="6.7" font-weight="800" fill="#b45309">L</text>
+              <text x="264.8" y="34.5" text-anchor="start" font-size="9.3" font-weight="800" fill="#b45309">,</text>
+              <text x="271.5" y="34.5" text-anchor="middle" font-size="9.3" font-weight="800" fill="#b45309">τ</text>
+              <path d="M269,27.0 L271.5,25.0 L274,27.0" fill="none" stroke="#b45309" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="275.4" y="36.5" text-anchor="start" font-size="6.7" font-weight="800" fill="#b45309">U</text>
+              <text x="281.4" y="34.5" text-anchor="start" font-size="9.3" font-weight="800" fill="#b45309">]</text>
+
+              <text x="244" y="46.5" text-anchor="middle" font-size="8.4" font-weight="700" fill="#d97706">
+                0.05 ≤ γ<tspan dy="2" font-size="72%">t</tspan><tspan dy="-2"> ≤ 0.95</tspan>
+              </text>
+
+              <text x="368" y="34.5" text-anchor="middle" font-size="9.6" font-weight="800" fill="#be123c">D 退化期</text>
+              <text x="368" y="46.5" text-anchor="middle" font-size="8.6" font-weight="700" fill="#e11d48">
+                γ<tspan dy="2" font-size="72%">t</tspan><tspan dy="-2"> &lt; 0.05</tspan>
+              </text>
+
+              <!-- Subtle Horizontal Guide Lines (1.0 & 0.5) -->
+              <line x1="44" y1="60" x2="444" y2="60" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="2 3"/>
+              <line x1="44" y1="114" x2="444" y2="114" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="2 3"/>
+
+              <!-- Axes -->
+              <line x1="44" y1="168" x2="452" y2="168" stroke="#0f172a" stroke-width="1.5" marker-end="url(#ax3)"/>
+              <line x1="44" y1="168" x2="44" y2="14" stroke="#0f172a" stroke-width="1.5" marker-end="url(#ax3)"/>
+
+              <!-- Curve 1: Original SSA (Dashed Purple) -->
+              <path d="M44,108 C142,110 286,115 440,123"
+                    fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 3" stroke-linecap="round"/>
+
+              <!-- Curve 2: Ground Truth RUL (Bends at t_FPT = 176, Distinct from Online τ̂_L = 196) -->
+              <path d="M44,60 L176,60 L440,168"
+                    fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="176" cy="60" r="2.9" fill="#0f172a" stroke="#ffffff" stroke-width="1"/>
+              <text x="174" y="54.2" text-anchor="middle" font-size="8.2" font-weight="800" fill="#0f172a">
+                <tspan font-style="italic">t</tspan><tspan dy="1.8" font-size="68%">FPT</tspan>
+              </text>
+
+              <!-- Curve 3: Soft Gate γ_t (Bold Amber Reverse-Sigmoid) -->
+              <path d="M44,60 L160,60 C180,60 188,62 196,65 C216,72 230,95 244,114 C258,133 272,156 292,163 C302,166 314,166 330,166 L440,166"
+                    fill="none" stroke="#d97706" stroke-width="2.9" stroke-linecap="round"/>
+
+              <!-- Callout Point 1: 3σ -> γ_t ≈ 0.95 at τ̂_L -->
+              <circle cx="196" cy="65" r="3.8" fill="#d97706" stroke="#ffffff" stroke-width="1.3"/>
+              <line x1="193" y1="68" x2="180" y2="76" stroke="#b45309" stroke-width="1"/>
+              <rect x="92" y="75" width="90" height="16" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#f59e0b" stroke-width="0.9"/>
+              <text x="137" y="86" text-anchor="middle" font-size="8.4" font-weight="800" fill="#b45309">
+                3σ → γ<tspan dy="1.5" font-size="72%">t</tspan><tspan dy="-1.5"> ≈ 0.95</tspan>
+              </text>
+
+              <!-- Callout Point 2: 4.5σ -> γ_t = 0.50 Midpoint -->
+              <circle cx="244" cy="114" r="3.8" fill="#d97706" stroke="#ffffff" stroke-width="1.3"/>
+              <line x1="241" y1="117" x2="222" y2="134" stroke="#b45309" stroke-width="1"/>
+              <rect x="130" y="133" width="94" height="16" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#f59e0b" stroke-width="0.9"/>
+              <text x="177" y="144" text-anchor="middle" font-size="8.4" font-weight="800" fill="#b45309">
+                4.5σ → γ<tspan dy="1.5" font-size="72%">t</tspan><tspan dy="-1.5"> = 0.50</tspan>
+              </text>
+
+              <!-- Callout Point 3: 6σ -> γ_t ≈ 0.05 at τ̂_U (Clean Clearance Below Ground Truth Line) -->
+              <circle cx="292" cy="163" r="3.8" fill="#e11d48" stroke="#ffffff" stroke-width="1.3"/>
+              <line x1="295.5" y1="160.5" x2="300" y2="156" stroke="#be123c" stroke-width="1"/>
+              <rect x="298" y="146.5" width="78" height="15" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#fb7185" stroke-width="0.9"/>
+              <text x="337" y="156.8" text-anchor="middle" font-size="8.0" font-weight="800" fill="#be123c">
+                6σ → γ<tspan dy="1.5" font-size="72%">t</tspan><tspan dy="-1.5"> ≈ 0.05</tspan>
+              </text>
+
+              <!-- Clean Legend Pill in Empty Top-Right of D Band -->
+              <rect x="312" y="54" width="128" height="44" rx="6" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="1"/>
+              <line x1="320" y1="65" x2="338" y2="65" stroke="#0f172a" stroke-width="2.2"/>
+              <text x="343" y="68" font-size="8.3" font-weight="700" fill="#0f172a">Ground Truth RUL</text>
+
+              <line x1="320" y1="77" x2="338" y2="77" stroke="#d97706" stroke-width="2.8"/>
+              <text x="343" y="80" font-size="8.3" font-weight="800" fill="#b45309">
+                Soft Gate γ<tspan dy="1.5" font-size="72%">t</tspan>
+              </text>
+
+              <line x1="320" y1="89" x2="338" y2="89" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4 2.5"/>
+              <text x="343" y="92" font-size="8.3" font-weight="700" fill="#6d28d9">Original SSA</text>
+
+              <!-- [0, T_0] Baseline Bracket Below Axis -->
+              <path d="M44,173 L44,179 L82,179 L82,173" fill="none" stroke="#2563eb" stroke-width="1.3"/>
+              <text x="44" y="193" text-anchor="start" font-size="8.4" font-weight="800" fill="#1d4ed8">
+                [0, <tspan font-style="italic">T</tspan><tspan dy="1.5" font-size="72%">0</tspan><tspan dy="-1.5">] 初期基準窗</tspan>
+              </text>
+
+              <!-- Axis Ticks & Labels (Crisp Vector Hats on τ̂_L and τ̂_U) -->
+              <text x="38" y="63" text-anchor="end" font-size="8.8" font-weight="700" fill="#334155">1.0</text>
+              <text x="38" y="117" text-anchor="end" font-size="8.8" font-weight="700" fill="#334155">0.5</text>
+              <text x="38" y="171" text-anchor="end" font-size="8.8" font-weight="700" fill="#334155">0.0</text>
+
+              <text x="194" y="187" text-anchor="middle" font-size="9.6" font-weight="800" fill="#b45309">τ</text>
+              <path d="M191.4,179.4 L194,177.2 L196.6,179.4" fill="none" stroke="#b45309" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="198.2" y="189" text-anchor="start" font-size="6.9" font-weight="800" fill="#b45309">L</text>
+
+              <text x="290" y="187" text-anchor="middle" font-size="9.6" font-weight="800" fill="#be123c">τ</text>
+              <path d="M287.4,179.4 L290,177.2 L292.6,179.4" fill="none" stroke="#be123c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="294.2" y="189" text-anchor="start" font-size="6.9" font-weight="800" fill="#be123c">U</text>
+
+              <text x="450" y="196" text-anchor="end" font-size="9.2" font-weight="800" fill="#0f172a">
+                時間 <tspan font-style="italic">t</tspan>
+              </text>
+              <text x="13" y="96" text-anchor="middle" font-size="9.2" font-weight="800" fill="#0f172a" transform="rotate(-90 13 96)">
+                RUL / 權重 γ<tspan dy="2" font-size="72%">t</tspan>
+              </text>
+            </svg>
+          </div>
+
+          <ul class="bullet-list" style="gap:4px;font-size:10.5px;">
+            <li>
+              <span class="dot" style="background:var(--slate-900);"></span>
+              <span><strong>離線評估標籤</strong>：以真實轉折點 <i>t</i><sub>FPT</sub> 建構標準兩段式 RUL，確保公平比較。</span>
+            </li>
+            <li>
+              <span class="dot" style="background:var(--t-accent);"></span>
+              <span><strong>線上無標籤估計</strong>：由軟門控 γ<sub><i>t</i></sub> 動態界定過渡區間 T [<span class="acc acc-hat">τ</span><sub>L</sub>, <span class="acc acc-hat">τ</span><sub>U</sub>]，無縫銜接校準與鎖定。</span>
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 4] 4. 核心方法：TA-SSA 數學機制
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>4. 核心方法：TA-SSA 數學機制</h2>
+          <span class="card-en">Methodology</span>
+        </div>
+        <div class="card-body">
+          <!-- PCA Significant Subspace Geometry SVG -->
+          <div class="svg-frame">
+            <svg viewBox="0 0 440 128" role="img" aria-label="重要子空間 V_s 幾何對齊與退化方向 w 保留示意圖">
+              <defs>
+                <marker id="ax4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#475569"/>
+                </marker>
+                <marker id="arrBlue4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#2563eb"/>
+                </marker>
+                <marker id="arrRose4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#e11d48"/>
+                </marker>
+              </defs>
+
+              <rect x="32" y="18" width="400" height="104" rx="7" fill="#f8fafc"/>
+
+              <!-- Axes -->
+              <line x1="32" y1="18" x2="430" y2="18" stroke="#475569" stroke-width="1.3" marker-end="url(#ax4)"/>
+              <text x="234" y="11" text-anchor="middle" font-size="9.4" font-weight="800" fill="#0f172a">
+                重要子空間 <tspan font-style="italic">V</tspan><tspan dy="1.5" font-size="72%">s</tspan><tspan dy="-1.5">：跨工況偏移方向 (Ω</tspan><tspan dy="1.5" font-size="72%">S</tspan><tspan dy="-1.5"> → Ω</tspan><tspan dy="1.5" font-size="72%">T</tspan><tspan dy="-1.5">)</tspan>
+              </text>
+
+              <line x1="32" y1="18" x2="32" y2="120" stroke="#e11d48" stroke-width="1.4" marker-end="url(#arrRose4)"/>
+              <text x="13" y="70" text-anchor="middle" font-size="9.3" font-weight="800" fill="#be123c" transform="rotate(-90 13 70)">
+                退化方向 <tspan font-style="italic">w</tspan>
+              </text>
+
+              <!-- Source Healthy Anchor Cluster (Blue) -->
+              <ellipse cx="104" cy="48" rx="52" ry="17" fill="#dbeafe" stroke="#2563eb" stroke-width="1.7"/>
+              <text x="104" y="45.5" text-anchor="middle" font-size="9.2" font-weight="800" fill="#1d4ed8">來源純健康錨點</text>
+              <text x="104" y="57.5" text-anchor="middle" font-size="9.2" font-weight="800" fill="#2563eb">
+                μ<tspan dy="-3" font-size="72%">H</tspan><tspan dy="3"> (Ω</tspan><tspan dy="1.5" font-size="72%">S</tspan><tspan dy="-1.5">, H)</tspan>
+              </text>
+
+              <!-- Shifted Target H Cluster (Blue Dashed Outline) -->
+              <ellipse cx="352" cy="54" rx="56" ry="17" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="4 2.5"/>
+              <text x="352" y="51.5" text-anchor="middle" font-size="9.1" font-weight="800" fill="#1e3a8a">目標初期偏移</text>
+              <text x="352" y="63.5" text-anchor="middle" font-size="8.8" font-weight="700" fill="#2563eb">
+                (Ω<tspan dy="1.5" font-size="72%">T</tspan><tspan dy="-1.5">, H 啟動期)</tspan>
+              </text>
+
+              <!-- Smooth Pull-Back Arrow via W_2^2 -->
+              <path d="M294,49 Q228,39 160,46" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue4)"/>
+              <rect x="176" y="23" width="108" height="16" rx="4" fill="#dbeafe" stroke="#93c5fd" stroke-width="0.9"/>
+              <text x="230" y="34" text-anchor="middle" font-size="8.6" font-weight="800" fill="#1d4ed8">
+                W<tspan dy="1.5" font-size="70%">2</tspan><tspan dy="-4" font-size="70%">2</tspan><tspan dy="2.5"> 對齊 (γ</tspan><tspan dy="1.5" font-size="70%">t</tspan><tspan dy="-1.5"> ≈ 1)</tspan>
+              </text>
+
+              <!-- Target T -> D Free Trajectory along w -->
+              <line x1="104" y1="66" x2="104" y2="86" stroke="#d97706" stroke-width="2.8"/>
+              <line x1="104" y1="86" x2="104" y2="115" stroke="#e11d48" stroke-width="2.8" marker-end="url(#arrRose4)"/>
+              <circle cx="104" cy="79" r="3.6" fill="#d97706" stroke="#ffffff" stroke-width="1.1"/>
+
+              <!-- Free Degradation Annotation Box -->
+              <rect x="148" y="80" width="268" height="33" rx="6" fill="#ffe4e6" stroke="#fda4af" stroke-width="1"/>
+              <text x="282" y="94" text-anchor="middle" font-size="9" font-weight="800" fill="#be123c">
+                T → D 階段 (γ<tspan dy="1.5" font-size="72%">t</tspan><tspan dy="-1.5"> → 0)：停止對齊、鎖定 BN 權重</tspan>
+              </text>
+              <text x="282" y="107" text-anchor="middle" font-size="8.5" font-weight="700" fill="#881337">
+                特徵自由沿退化方向 <tspan font-style="italic">w</tspan> 前進，完整保留真實 RUL 斜率
+              </text>
+            </svg>
+          </div>
+
+          <!-- Three Clean Equation Boxes (Windows-Safe Accents) -->
+          <div class="eq-stack">
+            <div class="eq-box">
+              <span class="eq-label">① 純健康無除法 <i>W</i><sub>2</sub><sup>2</sup>（佇列 <i>Q</i>）：</span>
+              <i>L</i><sub>align</sub> = ∑ α<sub><i>d</i></sub> [(<span class="acc acc-tilde">μ</span><sub><i>t,d</i></sub> − μ<sub><i>d</i></sub><sup>H</sup>)<sup>2</sup> + (<span class="acc acc-tilde">σ</span><sub><i>t,d</i></sub> − σ<sub>ref,<i>d</i></sub><sup>H</sup>)<sup>2</sup>]，α<sub><i>d</i></sub> = 1 + |<i>w</i><sup>⊤</sup><i>v</i><sub><i>d</i></sub><sup>s</sup>|
+            </div>
+            <div class="eq-box eq-amber">
+              <span class="eq-label">② 單調反向 Sigmoid 門控（3σ 啟動，4.5σ 中點 δ）：</span>
+              γ<sub><i>t</i></sub><sup>raw</sup> = (1 + exp(<i>k</i>(<i>d</i><sub><i>t</i></sub> − δ)/σ<sub><i>d</i>,0</sub>))<sup>−1</sup>，γ<sub><i>t</i></sub> = min(γ<sub><i>t</i>−1</sub>, γ<sub><i>t</i></sub><sup>raw</sup>)
+            </div>
+            <div class="eq-box eq-rose">
+              <span class="eq-label">③ 總適應損失：</span>
+              <i>L</i><sub>TA-SSA</sub> = γ<sub><i>t</i></sub> · <i>L</i><sub>align</sub>（僅更新 <code>eval()</code> 鎖定下之 BN <code>weight / bias</code>）
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 5] 5. 整體研究框架
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>5. 整體研究框架</h2>
+          <span class="card-en">Framework</span>
+        </div>
+        <div class="card-body">
+          <div class="svg-frame">
+            <svg viewBox="0 0 462 232" role="img" aria-label="TA-SSA 離線統計與線上雙編碼器適應整體研究框架流程圖">
+              <defs>
+                <marker id="fwSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#334155"/>
+                </marker>
+                <marker id="fwBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#2563eb"/>
+                </marker>
+                <marker id="fwAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#d97706"/>
+                </marker>
+                <marker id="fwRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#e11d48"/>
+                </marker>
+              </defs>
+
+              <!-- ==================== ZONE 1: OFFLINE (Ω_S) ==================== -->
+              <rect x="4" y="3" width="434" height="54" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 2.5"/>
+              <rect x="10" y="7" width="96" height="14" rx="3.5" fill="#334155"/>
+              <text x="58" y="17" text-anchor="middle" font-size="8.3" font-weight="800" fill="#ffffff">
+                離線 Offline (Ω<tspan dy="1.5" font-size="72%">S</tspan><tspan dy="-1.5">)</tspan>
+              </text>
+
+              <!-- O1 -->
+              <rect x="10" y="24" width="126" height="28" rx="5" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+              <text x="73" y="36" text-anchor="middle" font-size="8.6" font-weight="800" fill="#0f172a">1D Backbone 預訓練</text>
+              <text x="73" y="47" text-anchor="middle" font-size="7.8" font-weight="700" fill="#475569">
+                純線性頭 <tspan font-style="italic">h</tspan><tspan dy="1.5" font-size="72%">ψ</tspan><tspan dy="-1.5"> (無 Sigmoid)</tspan>
+              </text>
+
+              <line x1="136" y1="38" x2="148" y2="38" stroke="#334155" stroke-width="1.4" marker-end="url(#fwSlate)"/>
+
+              <!-- O2 -->
+              <rect x="150" y="24" width="154" height="28" rx="5" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+              <text x="227" y="36" text-anchor="middle" font-size="8.6" font-weight="800" fill="#0f172a">等軸承加權 PCA 提取</text>
+              <text x="227" y="47" text-anchor="middle" font-size="7.8" font-weight="700" fill="#2563eb">
+                (<tspan font-style="italic">V</tspan><tspan dy="1.5" font-size="70%">s</tspan><tspan dy="-1.5">, α</tspan><tspan dy="1.5" font-size="70%">d</tspan><tspan dy="-1.5">, μ</tspan><tspan dy="-2.5" font-size="70%">H</tspan><tspan dy="2.5">, σ</tspan><tspan dy="1.5" font-size="70%">ref</tspan><tspan dy="-4" font-size="70%">H</tspan><tspan dy="2.5">)</tspan>
+              </text>
+
+              <line x1="304" y1="38" x2="316" y2="38" stroke="#334155" stroke-width="1.4" marker-end="url(#fwSlate)"/>
+
+              <!-- O3 -->
+              <rect x="318" y="24" width="114" height="28" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.3"/>
+              <text x="375" y="36" text-anchor="middle" font-size="8.6" font-weight="800" fill="#1d4ed8">僅存統計檔 (.pt)</text>
+              <text x="375" y="47" text-anchor="middle" font-size="7.8" font-weight="700" fill="#1e3a8a">Source-Free 部署</text>
+
+              <!-- ==================== ZONE 2: ONLINE (Ω_T) ==================== -->
+              <rect x="4" y="63" width="434" height="166" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+              <rect x="10" y="67" width="150" height="14" rx="3.5" fill="#2563eb"/>
+              <text x="85" y="77" text-anchor="middle" font-size="8.3" font-weight="800" fill="#ffffff">
+                線上 Online (Ω<tspan dy="1.5" font-size="72%">T</tspan><tspan dy="-1.5">) 雙編碼器串流</tspan>
+              </text>
+
+              <!-- Left Stream Input B_t -->
+              <rect x="10" y="114" width="54" height="52" rx="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1.4"/>
+              <text x="37" y="131" text-anchor="middle" font-size="9.5" font-weight="800" fill="#0f172a">
+                <tspan font-style="italic">B</tspan><tspan dy="1.5" font-size="72%">t</tspan>
+              </text>
+              <text x="37" y="144" text-anchor="middle" font-size="7.7" font-weight="700" fill="#334155">1D FFT/</text>
+              <text x="37" y="154" text-anchor="middle" font-size="7.7" font-weight="700" fill="#334155">振動波形</text>
+
+              <!-- Split Connectors from B_t -->
+              <path d="M64,129 L71,129 L71,103 L78,103" fill="none" stroke="#d97706" stroke-width="1.5" marker-end="url(#fwAmber)"/>
+              <path d="M64,149 L78,149" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#fwBlue)"/>
+
+              <!-- TOP BRANCH: Frozen Monitor g_φ0 -> d_t -> γ_t -->
+              <rect x="80" y="86" width="94" height="34" rx="5" fill="#fef3c7" stroke="#d97706" stroke-width="1.3"/>
+              <text x="127" y="100" text-anchor="middle" font-size="8.6" font-weight="800" fill="#92400e">
+                凍結監控 <tspan font-style="italic">g</tspan><tspan dy="1.5" font-size="72%">φ0</tspan>
+              </text>
+              <text x="127" y="112" text-anchor="middle" font-size="7.7" font-weight="700" fill="#b45309">全程 eval() 零梯度</text>
+
+              <line x1="174" y1="103" x2="186" y2="103" stroke="#d97706" stroke-width="1.4" marker-end="url(#fwAmber)"/>
+
+              <rect x="188" y="86" width="120" height="34" rx="5" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
+              <text x="248" y="100" text-anchor="middle" font-size="8.4" font-weight="800" fill="#92400e">
+                比對 [0, <tspan font-style="italic">T</tspan><tspan dy="1.5" font-size="72%">0</tspan><tspan dy="-1.5">] 基準</tspan>
+              </text>
+              <text x="248" y="112" text-anchor="middle" font-size="7.7" font-weight="700" fill="#b45309">
+                子空間漂移 <tspan font-style="italic">d</tspan><tspan dy="1.5" font-size="72%">t</tspan><tspan dy="-1.5"> (EMA)</tspan>
+              </text>
+
+              <line x1="308" y1="103" x2="320" y2="103" stroke="#d97706" stroke-width="1.4" marker-end="url(#fwAmber)"/>
+
+              <rect x="322" y="86" width="104" height="34" rx="5" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+              <text x="374" y="100" text-anchor="middle" font-size="8.6" font-weight="800" fill="#92400e">
+                單調軟門控 γ<tspan dy="1.5" font-size="72%">t</tspan>
+              </text>
+              <text x="374" y="112" text-anchor="middle" font-size="7.6" font-weight="700" fill="#b45309">3σ→0.95, 6σ→0.05</text>
+
+              <!-- MIDDLE ROW: Adapting Encoder g_φ -> Frozen Linear Head h_ψ -> RUL ŷ_t -->
+              <rect x="80" y="131" width="106" height="35" rx="5" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+              <text x="133" y="145" text-anchor="middle" font-size="8.6" font-weight="800" fill="#1d4ed8">
+                適應編碼器 <tspan font-style="italic">g</tspan><tspan dy="1.5" font-size="72%">φ</tspan>
+              </text>
+              <text x="133" y="157" text-anchor="middle" font-size="7.7" font-weight="700" fill="#1e3a8a">BN eval() 僅調仿射</text>
+
+              <line x1="186" y1="148.5" x2="206" y2="148.5" stroke="#2563eb" stroke-width="1.4" marker-end="url(#fwBlue)"/>
+
+              <rect x="208" y="131" width="100" height="35" rx="5" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+              <text x="258" y="145" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f172a">
+                凍結線性頭 <tspan font-style="italic">h</tspan><tspan dy="1.5" font-size="72%">ψ</tspan>
+              </text>
+              <text x="258" y="157" text-anchor="middle" font-size="8" font-weight="700" fill="#475569">
+                <tspan font-style="italic">w</tspan><tspan dy="-2.5" font-size="70%">⊤</tspan><tspan dy="2.5"><tspan font-style="italic">z</tspan></tspan><tspan dy="1.5" font-size="70%">t</tspan><tspan dy="-1.5"> + <tspan font-style="italic">b</tspan></tspan>
+              </text>
+
+              <line x1="308" y1="148.5" x2="320" y2="148.5" stroke="#334155" stroke-width="1.4" marker-end="url(#fwSlate)"/>
+
+              <rect x="322" y="131" width="104" height="35" rx="5" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+              <text x="374" y="144.5" text-anchor="middle" font-size="8.5" font-weight="800" fill="#1e3a8a">輸出 RUL 預測</text>
+              <!-- Crisp Vector Hat on ŷ_t -->
+              <text x="372" y="160" text-anchor="middle" font-size="10.2" font-weight="900" font-style="italic" fill="#1d4ed8">y</text>
+              <path d="M369.3,151.3 L372,149.1 L374.7,151.3" fill="none" stroke="#1d4ed8" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="376.4" y="161.6" text-anchor="start" font-size="7.2" font-weight="900" font-style="italic" fill="#1d4ed8">t</text>
+
+              <!-- Feature Tap down from z_t into Sliding Queue -->
+              <path d="M196,148.5 L196,177" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#fwBlue)"/>
+
+              <!-- BOTTOM ROW: Sliding Queue -> Weighted W_2^2 Loss -->
+              <rect x="176" y="179" width="114" height="33" rx="5" fill="#f8fafc" stroke="#2563eb" stroke-width="1.2"/>
+              <text x="233" y="193" text-anchor="middle" font-size="8.4" font-weight="800" fill="#1d4ed8">
+                滑動佇列 <tspan font-style="italic">Q</tspan>
+              </text>
+              <text x="233" y="205" text-anchor="middle" font-size="7.7" font-weight="700" fill="#334155">
+                投影至 <tspan font-style="italic">V</tspan><tspan dy="1.5" font-size="72%">s</tspan><tspan dy="-1.5"> 計算統計</tspan>
+              </text>
+
+              <line x1="290" y1="195.5" x2="302" y2="195.5" stroke="#2563eb" stroke-width="1.4" marker-end="url(#fwBlue)"/>
+
+              <rect x="304" y="179" width="122" height="33" rx="5" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.3"/>
+              <text x="365" y="193" text-anchor="middle" font-size="8.5" font-weight="800" fill="#be123c">
+                γ<tspan dy="1.5" font-size="70%">t</tspan><tspan dy="-1.5"> · W</tspan><tspan dy="1.5" font-size="68%">2</tspan><tspan dy="-4" font-size="68%">2</tspan><tspan dy="2.5"> 健康對齊</tspan>
+              </text>
+              <text x="365" y="205" text-anchor="middle" font-size="7.6" font-weight="700" fill="#9f1239">
+                γ<tspan dy="1.5" font-size="70%">t</tspan><tspan dy="-1.5"> &lt; 10</tspan><tspan dy="-2.5" font-size="70%">−3</tspan><tspan dy="2.5"> 自動鎖定</tspan>
+              </text>
+
+              <!-- Clean Dedicated Right Buses -->
+              <path d="M426,103 L444,103 L444,191 L428,191" fill="none" stroke="#d97706" stroke-width="1.6" marker-end="url(#fwAmber)"/>
+              <text x="448" y="150" text-anchor="middle" font-size="8.2" font-weight="800" fill="#b45309" transform="rotate(90 448 150)">
+                γ<tspan dy="1.5" font-size="72%">t</tspan>
+              </text>
+
+              <path d="M432,38 L456,38 L456,201 L428,201" fill="none" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="3.5 2.5" marker-end="url(#fwBlue)"/>
+
+              <!-- Rose Dashed Backprop Path -->
+              <path d="M365,212 L365,222 L133,222 L133,168" fill="none" stroke="#e11d48" stroke-width="1.6" stroke-dasharray="4 2.5" marker-end="url(#fwRose)"/>
+              <rect x="20" y="182" width="102" height="27" rx="4.5" fill="#ffe4e6" stroke="#fda4af" stroke-width="0.9"/>
+              <text x="71" y="194" text-anchor="middle" font-size="7.9" font-weight="800" fill="#be123c">反向微調 BN 旋鈕</text>
+              <text x="71" y="204" text-anchor="middle" font-size="7.4" font-weight="700" fill="#9f1239">僅更新 weight / bias</text>
+            </svg>
+          </div>
+
+          <ul class="bullet-list" style="gap:4px;font-size:10.5px;">
+            <li>
+              <span class="dot" style="background:var(--t-accent);"></span>
+              <span><strong>雙編碼器隔離</strong>：凍結 <i>g</i><sub>φ<sub>0</sub></sub> 獨立監控自身漂移，杜絕單編碼器自監控之循環依賴。</span>
+            </li>
+            <li>
+              <span class="dot" style="background:var(--h-accent);"></span>
+              <span><strong>BN <code>eval()</code> 鎖定</strong>：固定來源 running stats，僅微調仿射旋鈕，防止時序單批洗掉退化振幅。</span>
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 6] 6. 研究問題與預期貢獻
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>6. 研究問題與預期貢獻</h2>
+          <span class="card-en">RQs &amp; Contributions</span>
+        </div>
+        <div class="card-body">
+          <div class="rq-list">
+            <div class="rq-item">
+              <span class="rq-tag">RQ1</span>
+              <span><strong>純健康對齊</strong>：於重要子空間以無除法 <i>W</i><sub>2</sub><sup>2</sup> 對齊純健康基準，能否修正開機偏移並消除 KL 數值震盪？</span>
+            </div>
+            <div class="rq-item">
+              <span class="rq-tag">RQ2</span>
+              <span><strong>過渡感知門控</strong>：凍結 <i>g</i><sub>φ<sub>0</sub></sub> 驅動單調軟門控 γ<sub><i>t</i></sub>，能否自適應長短壽命軸承並避免硬切斷崖？</span>
+            </div>
+            <div class="rq-item">
+              <span class="rq-tag">RQ3</span>
+              <span><strong>跨工況外插</strong>：於未知高轉速與高負載場景，是否同時降低健康期誤差並完整保留退化斜率？</span>
+            </div>
+          </div>
+
+          <div class="contrib-box">
+            <strong>核心貢獻</strong>：提出嚴格無來源、具過渡區間感知之迴歸 TTA 框架，不改動離線訓練架構即可即插即用。
+          </div>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 7] 7. 實驗設計與消融對照
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>7. 實驗設計與消融對照</h2>
+          <span class="card-en">Experimental Setup</span>
+        </div>
+        <div class="card-body">
+          <div class="exp-block">
+            <strong>統一骨幹與設定</strong>：1D-ResNet18 / WDCNN（輸入 1D FFT / 波形、純線性頭無 Sigmoid）；全組共用預訓練權重、3 隨機種子、嚴格保序串流。<br />
+            <strong>外部基準 (Baselines)</strong>：<code>Source-Only</code>（下界）、<code>Original SSA (ICLR 2025)</code>（雙向對稱 KL 對齊全壽命）。
+          </div>
+
+          <div class="exp-block" style="flex:1;display:flex;flex-direction:column;justify-content:center;">
+            <strong>5 組消融對照 (Ablations)</strong>
+            <div class="abl-grid">
+              <div class="abl-row">
+                <span class="abl-idx">1.</span>
+                <span class="abl-name">w/o Gate</span>
+                <span class="abl-desc">γ<sub><i>t</i></sub> ≡ 1 全程健康對齊</span>
+              </div>
+              <div class="abl-row">
+                <span class="abl-idx">2.</span>
+                <span class="abl-name">Fixed-Window</span>
+                <span class="abl-desc">固定初期視窗（Short / Long）</span>
+              </div>
+              <div class="abl-row">
+                <span class="abl-idx">3.</span>
+                <span class="abl-name">Hard FPT</span>
+                <span class="abl-desc">3σ 單點硬切 {0, 1}</span>
+              </div>
+              <div class="abl-row">
+                <span class="abl-idx">4.</span>
+                <span class="abl-name">w/o Frozen <i>g</i><sub>φ<sub>0</sub></sub></span>
+                <span class="abl-desc">單編碼器自監控</span>
+              </div>
+              <div class="abl-row">
+                <span class="abl-idx">5.</span>
+                <span class="abl-name">KL Divergence</span>
+                <span class="abl-desc">以對稱 KL 取代 <i>W</i><sub>2</sub><sup>2</sup></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="exp-block">
+            <strong>評估指標 (Macro-Average)</strong>：<code>RMSE</code>、<code>MAE</code>、<code>Asymmetric Score</code>（無除以零之非對稱指數評分）、<code>Health MAE</code>、<code>Degrad RMSE</code>。
+          </div>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 8] 8. 預期實驗結果
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>8. 預期實驗結果</h2>
+          <span class="card-en">Expected Results</span>
+        </div>
+        <div class="card-body">
+          <div class="svg-frame">
+            <svg viewBox="0 0 442 214" role="img" aria-label="預期實驗結果雙面板圖：上方為全壽命 RUL 預測對比，下方為長短壽命軸承軟門控 γ_t 診斷曲線">
+              <defs>
+                <marker id="ax8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M0 1.5 L9 5 L0 8.5 z" fill="#0f172a"/>
+                </marker>
+              </defs>
+
+              <!-- Top Panel Legend Bar -->
+              <rect x="6" y="2" width="430" height="18" rx="4.5" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9"/>
+              <line x1="14" y1="11" x2="30" y2="11" stroke="#0f172a" stroke-width="2"/>
+              <text x="34" y="14" font-size="8.3" font-weight="700" fill="#0f172a">Ground Truth</text>
+
+              <line x1="108" y1="11" x2="124" y2="11" stroke="#1d4ed8" stroke-width="2.7"/>
+              <text x="128" y="14" font-size="8.3" font-weight="800" fill="#1d4ed8">TA-SSA (Ours)</text>
+
+              <line x1="208" y1="11" x2="224" y2="11" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4.5 2.5"/>
+              <text x="228" y="14" font-size="8.3" font-weight="700" fill="#6d28d9">Original SSA</text>
+
+              <line x1="306" y1="11" x2="322" y2="11" stroke="#64748b" stroke-width="2" stroke-dasharray="2.5 2.5"/>
+              <text x="326" y="14" font-size="8.3" font-weight="700" fill="#475569">Source-Only</text>
+
+              <!-- ========== TOP PANEL: Full-Lifetime RUL Comparison (y=24..122) ========== -->
+              <rect x="38" y="24" width="140" height="98" fill="#dbeafe" fill-opacity="0.68"/>
+              <rect x="178" y="24" width="76" height="98" fill="#fef3c7" fill-opacity="0.82"/>
+              <rect x="254" y="24" width="176" height="98" fill="#ffe4e6" fill-opacity="0.66"/>
+
+              <line x1="178" y1="24" x2="178" y2="122" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3.5 2.5"/>
+              <line x1="254" y1="24" x2="254" y2="122" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="3.5 2.5"/>
+
+              <text x="108" y="35" text-anchor="middle" font-size="8.6" font-weight="800" fill="#1d4ed8">H 健康期</text>
+
+              <!-- T [τ̂_L, τ̂_U] with Crisp Vector Hats -->
+              <text x="195.5" y="35" text-anchor="start" font-size="8.6" font-weight="800" fill="#b45309">T [</text>
+              <text x="208.5" y="35" text-anchor="middle" font-size="8.6" font-weight="800" fill="#b45309">τ</text>
+              <path d="M206.2,28.1 L208.5,26.2 L210.8,28.1" fill="none" stroke="#b45309" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="212.2" y="36.8" text-anchor="start" font-size="6.2" font-weight="800" fill="#b45309">L</text>
+              <text x="216.2" y="35" text-anchor="start" font-size="8.6" font-weight="800" fill="#b45309">,</text>
+              <text x="222.2" y="35" text-anchor="middle" font-size="8.6" font-weight="800" fill="#b45309">τ</text>
+              <path d="M219.9,28.1 L222.2,26.2 L224.5,28.1" fill="none" stroke="#b45309" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="225.8" y="36.8" text-anchor="start" font-size="6.2" font-weight="800" fill="#b45309">U</text>
+              <text x="231.6" y="35" text-anchor="start" font-size="8.6" font-weight="800" fill="#b45309">]</text>
+
+              <text x="342" y="35" text-anchor="middle" font-size="8.6" font-weight="800" fill="#be123c">D 退化期</text>
+
+              <!-- Top Axes -->
+              <line x1="38" y1="122" x2="434" y2="122" stroke="#0f172a" stroke-width="1.4" marker-end="url(#ax8)"/>
+              <line x1="38" y1="122" x2="38" y2="23" stroke="#0f172a" stroke-width="1.4"/>
+
+              <text x="33" y="47" text-anchor="end" font-size="8.4" font-weight="700" fill="#475569">1.0</text>
+              <text x="33" y="85" text-anchor="end" font-size="8.4" font-weight="700" fill="#475569">0.5</text>
+              <text x="33" y="124" text-anchor="end" font-size="8.4" font-weight="700" fill="#475569">0.0</text>
+              <text x="12" y="75" text-anchor="middle" font-size="8.8" font-weight="800" fill="#0f172a" transform="rotate(-90 12 75)">RUL</text>
+
+              <!-- Curves -->
+              <path d="M40,67 L186,70 C248,77 328,92 424,104"
+                    fill="none" stroke="#64748b" stroke-width="1.9" stroke-dasharray="3 2.5" stroke-linecap="round"/>
+
+              <path d="M40,81 C138,83 266,87 424,92"
+                    fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 2.5" stroke-linecap="round"/>
+
+              <path d="M40,58 Q58,45 84,45 L178,45 C195,46 218,55 254,68 L424,121"
+                    fill="none" stroke="#1d4ed8" stroke-width="2.8" stroke-linecap="round"/>
+
+              <path d="M40,44 L172,44 L424,122"
+                    fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- ========== BOTTOM PANEL: Long vs Short Bearing γ_t Diagnostics ========== -->
+              <rect x="38" y="142" width="392" height="54" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9"/>
+
+              <line x1="38" y1="196" x2="434" y2="196" stroke="#0f172a" stroke-width="1.4" marker-end="url(#ax8)"/>
+              <line x1="38" y1="196" x2="38" y2="140" stroke="#0f172a" stroke-width="1.4"/>
+
+              <path d="M40,149 L76,149 C92,149 102,192 120,192 L424,192"
+                    fill="none" stroke="#e11d48" stroke-width="2.3" stroke-linecap="round"/>
+
+              <path d="M40,149 L236,149 C264,149 282,192 314,192 L424,192"
+                    fill="none" stroke="#2563eb" stroke-width="2.3" stroke-linecap="round"/>
+
+              <rect x="296" y="145" width="130" height="31" rx="4.5" fill="#ffffff" fill-opacity="0.94" stroke="#cbd5e1" stroke-width="0.8"/>
+              <line x1="303" y1="154" x2="319" y2="154" stroke="#2563eb" stroke-width="2.2"/>
+              <text x="323" y="157" font-size="7.9" font-weight="800" fill="#1d4ed8">長壽軸承 (如 3_1)</text>
+              <line x1="303" y1="167" x2="319" y2="167" stroke="#e11d48" stroke-width="2.2"/>
+              <text x="323" y="170" font-size="7.9" font-weight="800" fill="#be123c">短命軸承 (如 3_5)</text>
+
+              <text x="190" y="176" text-anchor="middle" font-size="8.2" font-weight="700" fill="#334155">跨壽命尺度自動平滑鎖定 (1 → 0)</text>
+
+              <text x="33" y="152" text-anchor="end" font-size="8.2" font-weight="700" fill="#475569">1</text>
+              <text x="33" y="196" text-anchor="end" font-size="8.2" font-weight="700" fill="#475569">0</text>
+              <text x="13" y="171" text-anchor="middle" font-size="8.8" font-weight="800" fill="#b45309">
+                γ<tspan dy="1.5" font-size="72%">t</tspan>
+              </text>
+              <text x="432" y="210" text-anchor="end" font-size="8.8" font-weight="800" fill="#0f172a">
+                運行時間 <tspan font-style="italic">t</tspan>
+              </text>
+            </svg>
+          </div>
+
+          <ul class="bullet-list" style="gap:4px;font-size:10.5px;">
+            <li>
+              <span class="dot" style="background:var(--h-accent);"></span>
+              <span><strong>健康期與全壽命雙贏</strong>：大幅降低 <code>Health MAE</code> 與 <code>Asymmetric Score</code>，完整保留退化斜率。</span>
+            </li>
+            <li>
+              <span class="dot" style="background:var(--d-accent);"></span>
+              <span><strong>消融驗證有效性</strong>：證實純健康錨點、<i>W</i><sub>2</sub><sup>2</sup>、雙編碼器與單調軟門控四項設計缺一不可。</span>
+            </li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- =====================================================================
+           [Card 9] 9. 驗證資料集與開源基準
+           ===================================================================== -->
+      <article class="card">
+        <div class="card-head">
+          <h2>9. 驗證資料集與開源基準</h2>
+          <span class="card-en">Benchmarks &amp; Code</span>
+        </div>
+        <div class="card-body">
+          <table class="ds-table" aria-label="跨工況外插驗證資料集">
+            <thead>
+              <tr>
+                <th style="width:31%;">資料集</th>
+                <th>跨工況外插任務與規格</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="ds-name">XJTU-SY</td>
+                <td>
+                  <strong>Task A 高轉速</strong> (2100/2250 → 2400 rpm)；<br />
+                  <strong>Task B 高負載</strong> (10/11 → 12 kN)；<br />
+                  15 顆全壽命，壽命跨度 114–2,538 min
+                </td>
+              </tr>
+              <tr>
+                <td class="ds-name">PRONOSTIA<br /><span style="font-weight:600;color:var(--slate-500);font-size:9.6px;">(FEMTO-ST)</span></td>
+                <td>
+                  <strong>Task C 高負載突發退化</strong> (1800/1650 rpm, 4.0/4.2 kN → 1500 rpm, 5.0 kN)；<br />
+                  17 顆全壽命軸承
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="repo-section">
+            <div class="repo-title">開源基準與資料集連結</div>
+            <div class="repo-pills">
+              <a class="repo-link" href="https://github.com/kzkadc/regression-tta" target="_blank" rel="noopener noreferrer">SSA (ICLR 2025) ↗</a>
+              <a class="repo-link" href="https://github.com/ZhaoZhibin/DL-based-Intelligent-Diagnosis-Benchmark" target="_blank" rel="noopener noreferrer">1D-ResNet Benchmark ↗</a>
+              <a class="repo-link" href="https://github.com/AaronCosmos/wdcnn_bearning_fault_diagnosis" target="_blank" rel="noopener noreferrer">WDCNN ↗</a>
+              <a class="repo-link" href="https://github.com/WangBiaoXJTU/xjtu-sy-bearing-datasets" target="_blank" rel="noopener noreferrer">XJTU-SY ↗</a>
+              <a class="repo-link" href="https://github.com/wkzs111/phm-ieee-2012-data-challenge-dataset" target="_blank" rel="noopener noreferrer">PRONOSTIA ↗</a>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </section>
+  </main>
+</body>
+</html>
