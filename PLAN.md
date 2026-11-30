@@ -13,15 +13,15 @@
 5. **雙編碼器隔離**：監控編碼器 $g_{\phi_0}$ 必須透過 `copy.deepcopy(model.encoder)` 建立，全程鎖定 `eval()` 且全部參數 `requires_grad_(False)`。
 6. **嚴格無來源且零目標標籤洩漏 (Source-Free & Target-Label-Free)**：
    - Phase 5 與 Phase 6 禁止讀取任何來源原始波形資料，僅允許載入 Phase 4 輸出之 `source_stats.pt`。
-   - `ssa.py` 與 `ta_ssa.py` 測試適應迴圈僅允許接收輸入訊號張量 $B_t$，**嚴禁傳入或讀取目標軸承之 `y_true`、`is_healthy` 或 `fpt.yaml` 中的 $t_{\text{FPT}}$**（目標標籤僅供串流結束後計算評估指標）。
+   - `ssa.py` 與 `ta_ssa.py` 測試適應迴圈僅允許接收輸入訊號張量 $B_t$，**嚴禁傳入或讀取目標軸承之 `y_true`、`is_healthy` 或 `fpt.yaml` 中的** $t_{\text{FPT}}$（目標標籤僅供串流結束後計算評估指標）。
 7. **評估標籤與階段劃分定義**：
    - **Ground Truth**：統一採標準兩段式 RUL（$t$ 與離線真實退化起點 $t_{\text{FPT}}$ 一律為 **1-indexed 原始 CSV 檔案編號**；$t \le t_{\text{FPT}}$ 時 $y_t = 1.0$，$t > t_{\text{FPT}}$ 時線性遞減至 $0.0$；同一支 CSV 切出之所有視窗共享相同標籤）。
-   - **線上 H / T / D 三階段區間**：由 `TA-SSA` 線上無標籤軟門控 $\gamma_t$ 動態估計定義：$\gamma_t > 0.95$ 為健康期 H；$0.05 \le \gamma_t \le 0.95$ 為線上估計過渡區間 $T\,[\hat{\tau}_L, \hat{\tau}_U]$；$\gamma_t < 0.05$ 為退化期 D（與離線真實標籤轉折點 $t_{\text{FPT}}$ 嚴格區分）。
+   - **線上 H / T / D 三階段區間**：由 `TA-SSA` 線上無標籤軟門控 $\gamma_t$ 動態估計定義：$\gamma_t > 0.95$ 為健康期 H；$0.05 \le \gamma_t \le 0.95$ 為線上估計過渡區間 $T [\hat\tau_L, \hat\tau_U]$；$\gamma_t < 0.05$ 為退化期 D（與離線真實標籤轉折點 $t_{\text{FPT}}$ 嚴格區分）。
 8. **數值穩定性與裝置規範**：
    - 所有線上變異數計算一律使用 `unbiased=False`；標準差計算一律寫為 `torch.sqrt(var + 1e-6)`（`+ 1e-6` 位於根號內）。
    - 當目標串流最後一批樣本數 `len(B_t) < 2` 且未使用特徵佇列時，跳過該步適應更新，直接前向推論。
    - Phase 4 共變異矩陣與 `torch.linalg.eigh` 強制於 CPU `torch.float64` 執行。
-   - **Update-then-Predict**：所有 TTA 方法在該批執行完參數更新（或跳過更新）後，必須再以 `torch.no_grad()` 執行一次前向傳播輸出最終預測值 $\hat{y}_t$。
+   - **Update-then-Predict**：所有 TTA 方法在該批執行完參數更新（或跳過更新）後，必須再以 `torch.no_grad()` 執行一次前向傳播輸出最終預測值 $\hat y_t$。
 
 ---
 
@@ -122,7 +122,7 @@ tta:
   init_batches_M0: 3               # xjtu_sy=3 (3 min); pronostia 覆寫為 3 (24 files ~4 min)
   bootstrap_samples: 200
   bootstrap_seed: 0
-  sigma_floor_ratio: 0.10          # sigma_d0 保護下界係數（防止初期過平穩導致過度敏感）
+  sigma_floor_ratio: 0.10          # sigma_d0 保護下界係數（公式中記為 \rho_{\text{floor}}）
   ema_beta: 0.7
   threshold_c: 4.5                 # 軟門控過渡中點 (3sigma->0.953, 4.5sigma->0.500, 6sigma->0.047)
   hard_threshold_c: 3.0            # Hard FPT (Ablation 3) 觸發門檻 (3sigma)
@@ -179,20 +179,20 @@ tta:
   - `35Hz12kN/`（Cond 1: `2100 rpm / 12 kN`, `Bearing1_1` 至 `Bearing1_5`）
   - `37.5Hz11kN/`（Cond 2: `2250 rpm / 11 kN`, `Bearing2_1` 至 `Bearing2_5`）
   - `40Hz10kN/`（Cond 3: `2400 rpm / 10 kN`, `Bearing3_1` 至 `Bearing3_5`）
-  - CSV 規格：取樣率 $25.6\text{ kHz}$，每檔 1 分鐘（$32{,}768$ 點），有表頭、逗號分隔，2 通道（水平、垂直振動）。
+  - CSV 規格：取樣率 25.6 kHz，每檔 1 分鐘（32,768 點），有表頭、逗號分隔，2 通道（水平、垂直振動）。
 - [ ] **2.2 撰寫 `scripts/01_verify_and_eda_xjtu.py`**：
   - 檢查 15 顆軸承資料夾存在，並以自然數字排序（`int(Path(f).stem)`）讀取 `1.csv, 2.csv, ..., N.csv`。
   - 印出 15 顆軸承總檔案數（分鐘數）表，計算每分鐘雙通道 RMS，依初期穩態 $3\sigma$ 門檻搭配**連續 `fpt_consecutive_files`（預設 5）個檔案皆超過門檻**之防毛刺條件估算各軸承真實退化起點 $t_{\text{FPT}}$（定義為 **1-indexed 原始檔案編號**，取連續越界之首檔），輸出 `configs/xjtu_fpt.yaml` 與 15 子圖 `outputs/figures/eda_xjtu_rms.png`。
   - 核對短命軸承 `Bearing3_5`（總長 114 分鐘）之 $t_{\text{FPT}}$ 合理性，並驗證所有目標軸承滿足 $M_0 < t_{\text{FPT}}$（以檔案編號計）。
 - [ ] **2.3 實作 `src/datasets/xjtu_sy.py`**：
-  - 每支 CSV（$32{,}768$ 點，檔案編號 `file_idx` $\in [1, T_{\text{end}}]$）無重疊切分為 `16` 個 `window_size = 2048` 視窗，對應單檔 1 分鐘 $= 1$ 個測試 batch（`batch_size = 16`）。
+  - 每支 CSV（32,768 點，檔案編號 `file_idx` 記為 $t \in [1, T_{\text{end}}]$）無重疊切分為 `16` 個 `window_size = 2048` 視窗，對應單檔 1 分鐘等於 1 個測試 batch（`batch_size = 16`）。
   - 輸入模式轉換（依 `input_type`）：
     - `fft`：`np.log1p(np.abs(np.fft.rfft(x, axis=-1))[..., 1:])`，輸出形狀 `(2, 1024)`。
     - `time`：原始雙通道波形，輸出形狀 `(2, 2048)`。
   - **快取防洩漏規範**：`data/processed/xjtu_{input_type}.pt` **僅儲存未正規化的特徵張量與 `file_idx`**；禁止將任何跨任務統計量寫入快取。全局每通道 `(mean, std)` 須於 Phase 3 依當次任務的 `train_bearings` 動態計算，並僅透過傳入 `(mean, std)` 在 Dataset `__getitem__` 執行 `(x - mean) / (std + 1e-6)`（禁止單窗 Z-score）。
-  - 兩段式標籤（以 1-indexed `file_idx` 對照 `configs/xjtu_fpt.yaml` 之 $t_{\text{FPT}}$；同一支 CSV 切出之全部 16 個視窗共享相同標籤）：
-    - `file_idx` $\le t_{\text{FPT}}$：$y = 1.0$，`is_healthy = True`
-    - `file_idx` $> t_{\text{FPT}}$：$y = \frac{T_{\text{end}} - \text{file\_idx}}{T_{\text{end}} - t_{\text{FPT}}} \in [0, 1)$，`is_healthy = False`
+  - 兩段式標籤（以 1-indexed 檔案編號 $t$ 對照 `configs/xjtu_fpt.yaml` 之 $t_{\text{FPT}}$；同一支 CSV 切出之全部 16 個視窗共享相同標籤）：
+    - $t \le t_{\text{FPT}}$：$y_t = 1.0$，`is_healthy = True`
+    - $t > t_{\text{FPT}}$：$y_t = \frac{T_{\text{end}} - t}{T_{\text{end}} - t_{\text{FPT}}} \in [0, 1)$，`is_healthy = False`
 - [ ] **2.4 建立任務切分設定檔**：
   - `configs/xjtu_speed_extrap.yaml`（**Task A：高轉速外插**）：Train `1_1..1_4, 2_1..2_4`；Source Val `1_5, 2_5`；Target Test `3_1..3_5`。
   - `configs/xjtu_load_extrap.yaml`（**Task B：高負載外插**）：Train `2_1..2_4, 3_1..3_4`；Source Val `2_5, 3_5`；Target Test `1_1..1_5`。
@@ -218,13 +218,17 @@ tta:
         def get_regression_weight(self) -> torch.Tensor: ...                   # (D,)
     ```
 - [ ] **3.2 實作 `src/datasets/samplers.py` (`PerBearingBalancedSampler`)**：
-  - 每個 Epoch 對每顆來源訓練軸承抽取固定總量 `samples_per_bearing_per_epoch`（預設 `1024`），其中健康段（`is_healthy=True`）與退化段（`is_healthy=False`）各佔 $50\%$（不足時採有放回重抽樣）。
+  - 每個 Epoch 對每顆來源訓練軸承抽取固定總量 `samples_per_bearing_per_epoch`（預設 `1024`），其中健康段（`is_healthy=True`）與退化段（`is_healthy=False`）各佔 50%（不足時採有放回重抽樣）。
 - [ ] **3.3 實作 `src/utils/metrics.py`**：
   - 單軸承指標（計算前對預測值執行 `y_pred = np.clip(y_pred, 0.0, 1.0)`）：
-    - `RMSE`：$\sqrt{\frac{1}{N}\sum_{i=1}^N (\hat{y}_i - y_i)^2}$
-    - `MAE`：$\frac{1}{N}\sum_{i=1}^N |\hat{y}_i - y_i|$
-    - `Asymmetric_Score`（令 $e_i = \hat{y}_i - y_i$，越低越好）：
-      $$S = \frac{1}{N}\sum_{i=1}^{N} \begin{cases} \exp(e_i / 0.10) - 1, & e_i > 0 \\ \exp(-e_i / 0.13) - 1, & e_i \le 0 \end{cases}$$
+    - `RMSE`：$\sqrt{\frac{1}{N}\sum_{i=1}^N (\hat y_i - y_i)^2}$
+    - `MAE`：$\frac{1}{N}\sum_{i=1}^N |\hat y_i - y_i|$
+    - `Asymmetric_Score`（令 $e_i = \hat y_i - y_i$，越低越好）：
+
+      $$
+      S = \frac{1}{N}\sum_{i=1}^{N} \begin{cases} \exp(e_i / 0.10) - 1, & e_i > 0 \\ \exp(-e_i / 0.13) - 1, & e_i \le 0 \end{cases}
+      $$
+
     - `Health_MAE`：僅對 $y_i = 1.0$ 樣本計算 MAE。
     - `Degrad_RMSE`：僅對 $y_i < 1.0$ 樣本計算 RMSE。
   - 多軸承彙總一律回傳 **Macro-Average**（逐顆軸承算完後取平均）與逐顆明細字典。
@@ -246,22 +250,30 @@ tta:
 #### 任務清單
 - [ ] **4.1 實作 `scripts/03_extract_stats.py`**：
   - 載入 Phase 3 Checkpoint（含 `norm_mean`、`norm_std`），以 `model.eval()` 與 `torch.no_grad()` 掃過全部 `train_bearings`（設共有 $B_{\text{train}}$ 顆訓練軸承，第 $b$ 顆總樣本數為 $N_b$），收集 $Z_S \in \mathbb{R}^{N \times D}$、`is_healthy` 與 `bearing_id`。
-  - **將 $Z_S$ 與線性頭權重 $w$ 轉至 CPU `torch.float64`**，並對每筆樣本賦予**等軸承權重** $p_i = \frac{1}{B_{\text{train}} \cdot N_{b(i)}}$（滿足 $\sum_{i=1}^N p_i = 1$，防止長壽軸承壟斷主成分與均值），依序計算：
+  - **將** $Z_S$ **與線性頭權重** $w$ **轉至 CPU `torch.float64`**，並對每筆樣本賦予**等軸承權重** $p_i = \frac{1}{B_{\text{train}} \cdot N_{b(i)}}$（滿足 $\sum_{i=1}^N p_i = 1$，防止長壽軸承壟斷主成分與均值），依序計算：
     1. 等軸承加權全壽命均值：
-       $$\mu_S = \sum_{i=1}^{N} p_i z_i \in \mathbb{R}^D$$
+
+       $$
+       \mu_S = \sum_{i=1}^{N} p_i z_i \in \mathbb{R}^D
+       $$
+
     2. 等軸承加權中心化共變異矩陣：
-       $$\Sigma_S = \sum_{i=1}^{N} p_i (z_i - \mu_S)(z_i - \mu_S)^\top \in \mathbb{R}^{D \times D}$$
+
+       $$
+       \Sigma_S = \sum_{i=1}^{N} p_i (z_i - \mu_S)(z_i - \mu_S)^\top \in \mathbb{R}^{D \times D}
+       $$
+
     3. 執行 `eigvals, eigvecs = torch.linalg.eigh(Sigma_S)`，反轉為由大到小排序；依設定取前 $K$ 維得 $V_s \in \mathbb{R}^{D \times K}$ 與 $\lambda^{\text{all}} \in \mathbb{R}^K$（並截斷下界 $\ge 10^{-8}$）。
     4. 退化方向權重：$\alpha_d = 1 + |w^\top v_d^s|$（$d = 1, \dots, K$；依 `normalize_w` 決定是否先單位化 $w$）。
-    5. 純健康期中心化投影與等軸承健康基準（對每顆訓練軸承 $b$ 取 `is_healthy == True` 樣本算投影 $\tilde{Z}_{S,b}^H = (Z_{S,b}^H - \mu_S) V_s$，並賦予健康樣本等軸承權重 $p_i^H = \frac{1}{B_{\text{train}} \cdot N_{b(i)}^H}$）：
-       - 等軸承健康均值：先算各訓練軸承健康均值 $\mu_b^H = \text{mean}(\tilde{Z}_{S,b}^H, \text{dim}=0)$，再取等權平均 $\mu^H = \frac{1}{B_{\text{train}}} \sum_{b=1}^{B_{\text{train}}} \mu_b^H$。
-       - 等軸承合併健康變異數與標準差：$\lambda^H = \sum_{i \in H} p_i^H (\tilde{z}_i^H - \mu^H)^2$，$\sigma^H = \sqrt{\lambda^H + 10^{-6}}$。
-       - 單軸承內平均健康標準差 $\sigma_{\text{within}}^H$：先對每顆訓練軸承各自計算健康段投影之 $\sqrt{\text{var}(\tilde{Z}_{S,b}^H, \text{dim}=0, \text{unbiased}=\text{False}) + 10^{-6}}$，再對所有訓練軸承取等權平均。
+    5. 純健康期中心化投影與等軸承健康基準（對每顆訓練軸承 $b$ 取 `is_healthy == True` 樣本算投影 $\tilde Z_{S,b}^H = (Z_{S,b}^H - \mu_S) V_s$，並賦予健康樣本等軸承權重 $p_i^H = \frac{1}{B_{\text{train}} \cdot N_{b(i)}^H}$）：
+       - 等軸承健康均值：先算各訓練軸承健康均值 $\mu_b^H = \text{mean}(\tilde Z_{S,b}^H, \text{dim}=0)$，再取等權平均 $\mu^H = \frac{1}{B_{\text{train}}} \sum_{b=1}^{B_{\text{train}}} \mu_b^H$。
+       - 等軸承合併健康變異數與標準差：$\lambda^H = \sum_{i \in H} p_i^H (\tilde z_i^H - \mu^H)^2$，$\sigma^H = \sqrt{\lambda^H + 10^{-6}}$。
+       - 單軸承內平均健康標準差 $\sigma_{\text{within}}^H$：先對每顆訓練軸承各自計算健康段投影之 $\sqrt{\text{var}(\tilde Z_{S,b}^H, \text{dim}=0, \text{unbiased}=\text{False}) + 10^{-6}}$，再對所有訓練軸承取等權平均。
   - 轉回 `torch.float32` 儲存至 `outputs/checkpoints/{exp_name}_seed{seed}_source_stats.pt`，鍵值包含：`{mu_S, V_s, alpha, var_all, mu_H, std_H, std_H_within, var_H, K, explained_var_ratio}`。
 
 #### 驗收標準
 1. 印出 $K$、累計解釋變異比、$\min(\lambda^{\text{all}})$ 與 $\min(\lambda^H)$，且驗證各訓練軸承總權重相等（$\sum_{b(i)=b} p_i = 1 / B_{\text{train}}$）。
-2. `source_stats.pt` 體積 $< 1\text{ MB}$，不含任何原始訊號張量。
+2. `source_stats.pt` 體積 $< 1$ MB，不含任何原始訊號張量。
 
 ---
 
@@ -272,14 +284,23 @@ tta:
   - 初始化：載入 Source-Only Checkpoint 與 `source_stats.pt`；凍結全部參數後，僅開啟 `encoder` 內 `BatchNorm1d` 之 `weight` 與 `bias` 梯度（BN 執行模式依 `refs/SSA_NOTES.md` 設定），建立 `Adam(lr=tta.lr)`。
   - 介面強制只接受單批訊號 `adapt_and_predict(batch_x)`（嚴禁傳入目標標籤）。
   - 逐顆目標軸承線上迴圈（`shuffle=False, drop_last=False`，完測重置）：
-    1. 若 `len(B_t) < 2`，跳過更新直接以 `torch.no_grad()` 輸出 $\hat{y}_t$。
-    2. 計算中心化子空間投影 $\tilde{Z}_t = (g_\phi(B_t) - \mu_S) V_s$。
-    3. 計算目標批次均值 $\tilde{\mu}_t$ 與變異數 $\tilde{\lambda}_t = \text{var}(\tilde{Z}_t, \text{dim}=0, \text{unbiased}=\text{False}) + 10^{-6}$。
-    4. 計算雙向對稱 KL 散度損失（目標為全壽命 $\mathcal{N}(0, \lambda_d^{\text{all}})$）：
-       $$\mathcal{L}_{\text{SSA}} = \sum_{d=1}^{K} \alpha_d \Big[ D_{\text{KL}}\big(\mathcal{N}(0, \lambda_d^{\text{all}})\,\|\,\mathcal{N}(\tilde{\mu}_{t,d}, \tilde{\lambda}_{t,d})\big) + D_{\text{KL}}\big(\mathcal{N}(\tilde{\mu}_{t,d}, \tilde{\lambda}_{t,d})\,\|\,\mathcal{N}(0, \lambda_d^{\text{all}})\big) \Big]$$
-       其中一維高斯 KL 為 $D_{\text{KL}}(\mathcal{N}(\mu_1, \lambda_1)\,\|\,\mathcal{N}(\mu_2, \lambda_2)) = \frac{1}{2}\left(\log\frac{\lambda_2}{\lambda_1} + \frac{\lambda_1 + (\mu_1 - \mu_2)^2}{\lambda_2} - 1\right)$。
+    1. 若 `len(B_t) < 2`，跳過更新直接以 `torch.no_grad()` 輸出 $\hat y_t$。
+    2. 計算中心化子空間投影 $\tilde Z_t = (g_\phi(B_t) - \mu_S) V_s$。
+    3. 計算目標批次均值 $\tilde\mu_t$ 與變異數 $\tilde\lambda_t = \text{var}(\tilde Z_t, \text{dim}=0, \text{unbiased}=\text{False}) + 10^{-6}$。
+    4. 計算雙向對稱 KL 散度損失（目標為全壽命 $\mathcal N(0, \lambda_d^{\text{all}})$）：
+
+       $$
+       \mathcal L_{\text{SSA}} = \sum_{d=1}^{K} \alpha_d \Big[ D_{\text{KL}}\big(\mathcal N(0, \lambda_d^{\text{all}}) \Vert \mathcal N(\tilde\mu_{t,d}, \tilde\lambda_{t,d})\big) + D_{\text{KL}}\big(\mathcal N(\tilde\mu_{t,d}, \tilde\lambda_{t,d}) \Vert \mathcal N(0, \lambda_d^{\text{all}})\big) \Big]
+       $$
+
+       其中一維高斯 KL 為：
+
+       $$
+       D_{\text{KL}}\big(\mathcal N(\mu_1, \lambda_1) \Vert \mathcal N(\mu_2, \lambda_2)\big) = \frac{1}{2}\left(\log\frac{\lambda_2}{\lambda_1} + \frac{\lambda_1 + (\mu_1 - \mu_2)^2}{\lambda_2} - 1\right)
+       $$
+
     5. 反向傳播、梯度裁切 `clip_grad_norm_(params, grad_clip)`、`optimizer.step()`（執行 `steps_per_batch=1` 步）。
-    6. **Update-then-Predict**：以 `torch.no_grad()` 重新前向推論輸出該批預測 $\hat{y}_t$。
+    6. **Update-then-Predict**：以 `torch.no_grad()` 重新前向推論輸出該批預測 $\hat y_t$。
 
 #### 驗收標準
 1. 在 Task A 5 顆軸承完整執行無 `NaN` / `Inf`。
@@ -307,42 +328,57 @@ tta:
   1. **雙編碼器初始化**：
      - 適應模型 `model` 全層 `eval()`，凍結全部參數後僅對 `model.encoder` 之 `BatchNorm1d` 開啟 `weight / bias` 梯度。
      - 凍結監控器 `encoder_frozen = copy.deepcopy(model.encoder)`，鎖定 `eval()` 且全部 `requires_grad_(False)`。
-     - 計算歸一化子空間權重 $\tilde{\alpha}_d = \alpha_d / \sum_{j=1}^K \alpha_j$。
+     - 計算歸一化子空間權重 $\tilde\alpha_d = \alpha_d / \sum_{j=1}^K \alpha_j$。
   2. **批次漂移定義（基準與線上同尺度）**：
-     對任一批次特徵集合 $\tilde{Z}^{\text{mon}} \in \mathbb{R}^{m \times K}$ 與自身健康中心 $\tilde{\mu}_0^{\text{tgt}} \in \mathbb{R}^K$，定義該批次之子空間加權平均距離為：
-     $$r(\tilde{Z}^{\text{mon}}) = \frac{1}{m}\sum_{i=1}^{m} \sqrt{\sum_{d=1}^{K} \tilde{\alpha}_d \big(\tilde{z}_{i,d}^{\text{mon}} - \tilde{\mu}_{0,d}^{\text{tgt}}\big)^2 + 10^{-8}}$$
-  3. **初期基準窗協定 ($t = 1, \dots, M_0$)**：
-     - **監控特徵抽取時機**：每個時間步 $t$（包含 $t \le M_0$ 與 $t \ge M_0 + 1$）皆必須於 **`optimizer.step()` 執行前**，在 `torch.no_grad()` 下抽取 $\tilde{Z}_t^{\text{mon}} = (g_{\text{mon}}(B_t) - \mu_S) V_s$（若 `use_frozen_monitor=True` 則 $g_{\text{mon}} = g_{\phi_0}$，否則為當前尚未更新之 `model.encoder`）。
-     - 在 $t \le M_0$ 期間，將 $\tilde{Z}_t^{\text{mon}}$ 存入初期緩衝區，並強制設定 $\gamma_t = 1.0$ 執行 Phase 6.3 之健康對齊更新與推論。
+     對任一批次特徵集合 $\tilde Z^{\text{mon}} \in \mathbb{R}^{m \times K}$ 與自身健康中心 $\tilde\mu_0^{\text{tgt}} \in \mathbb{R}^K$，定義該批次之子空間加權平均距離為：
+
+     $$
+     r(\tilde Z^{\text{mon}}) = \frac{1}{m}\sum_{i=1}^{m} \sqrt{\sum_{d=1}^{K} \tilde\alpha_d \big(\tilde z_{i,d}^{\text{mon}} - \tilde\mu_{0,d}^{\text{tgt}}\big)^2 + 10^{-8}}
+     $$
+
+  3. **初期基準窗協定** ($t = 1, \dots, M_0$)：
+     - **監控特徵抽取時機**：每個時間步 $t$（包含 $t \le M_0$ 與 $t \ge M_0 + 1$）皆必須於 **`optimizer.step()` 執行前**，在 `torch.no_grad()` 下抽取 $\tilde Z_t^{\text{mon}} = (g_{\text{mon}}(B_t) - \mu_S) V_s$（若 `use_frozen_monitor=True` 則 $g_{\text{mon}} = g_{\phi_0}$，否則為當前尚未更新之 `model.encoder`）。
+     - 在 $t \le M_0$ 期間，將 $\tilde Z_t^{\text{mon}}$ 存入初期緩衝區，並強制設定 $\gamma_t = 1.0$ 執行 Phase 6.3 之健康對齊更新與推論。
      - **`d_t` 回傳邊界規範**：於 $t = 1, \dots, M_0 - 1$ 期間因基準尚未鎖定，固定回傳 `d_t = float("nan")`（確保後續繪圖留白、不出現掉至 $0.0$ 之假折線）。
      - 於第 $M_0$ 批結束時，合併緩衝區為 $Z_{\text{init}} \in \mathbb{R}^{N_0 \times K}$：
-       - 鎖定自身健康中心 $\tilde{\mu}_0^{\text{tgt}} = \text{mean}(Z_{\text{init}}, \text{dim}=0)$。
-       - 以固定種子（`bootstrap_seed=0`）從 $Z_{\text{init}}$ 有放回重抽樣 `bootstrap_samples=200` 組大小為 `batch_size` 的偽批次，各計算 $r^{(b)}$，鎖定帶下界保護之批次統計量與門檻：
-         $$\mu_{d,0} = \text{mean}(r^{(b)}), \quad \sigma_{d,0} = \max\!\big(\text{std}(r^{(b)}),\, \text{sigma\_floor\_ratio} \cdot \mu_{d,0}\big) + 10^{-6}$$
-         $$\delta = \mu_{d,0} + c \cdot \sigma_{d,0}, \quad \delta_{\text{hard}} = \mu_{d,0} + c_{\text{hard}} \cdot \sigma_{d,0}$$
+       - 鎖定自身健康中心 $\tilde\mu_0^{\text{tgt}} = \text{mean}(Z_{\text{init}}, \text{dim}=0)$。
+       - 以固定種子（`bootstrap_seed=0`）從 $Z_{\text{init}}$ 有放回重抽樣 `bootstrap_samples=200` 組大小為 `batch_size` 的偽批次，各計算 $r^{(b)}$；令保護下界係數 $\rho_{\text{floor}} =$ `sigma_floor_ratio`，鎖定帶下界保護之批次統計量與門檻：
+
+         $$
+         \mu_{d,0} = \text{mean}(r^{(b)}), \quad \sigma_{d,0} = \max\big(\text{std}(r^{(b)}), \rho_{\text{floor}} \cdot \mu_{d,0}\big) + 10^{-6}
+         $$
+
+         $$
+         \delta = \mu_{d,0} + c \cdot \sigma_{d,0}, \quad \delta_{\text{hard}} = \mu_{d,0} + c_{\text{hard}} \cdot \sigma_{d,0}
+         $$
+
        - **初始化 EMA 與門控狀態**：$d_{M_0} = \mu_{d,0}$、$\gamma_{M_0} = 1.0$，並於 $t = M_0$ 回傳 `d_t = float(mu_{d,0})`。
-  4. **線上漂移與門控更新 ($t \ge M_0 + 1$)**：
-     - 於 `optimizer.step()` 執行前抽取 $\tilde{Z}_t^{\text{mon}}$，計算 $r_t = r(\tilde{Z}_t^{\text{mon}})$ 與 EMA 漂移 $d_t = \beta \cdot d_{t-1} + (1 - \beta) \cdot r_t$。
+  4. **線上漂移與門控更新** ($t \ge M_0 + 1$)：
+     - 於 `optimizer.step()` 執行前抽取 $\tilde Z_t^{\text{mon}}$，計算 $r_t = r(\tilde Z_t^{\text{mon}})$ 與 EMA 漂移 $d_t = \beta \cdot d_{t-1} + (1 - \beta) \cdot r_t$。
      - 依 `gate_mode` 計算 $\gamma_t$：
        - `"soft"`：$\gamma_t^{\text{raw}} = \frac{1}{1 + \exp\big(k \cdot (d_t - \delta) / \sigma_{d,0}\big)}$；若 `monotonic_gate=True`，則 $\gamma_t = \min(\gamma_{t-1}, \gamma_t^{\text{raw}})$。
        - `"none"`：$\gamma_t = 1.0$。
        - `"fixed"`：若 $t \le N_{\text{fixed}}$ 則 $\gamma_t = 1.0$，否則 $\gamma_t = 0.0$。
        - `"hard"`：若先前已觸發或 $d_t \ge \delta_{\text{hard}}$ 則永久設 $\gamma_t = 0.0$，否則 $\gamma_t = 1.0$。
 
-- [ ] **6.3 實作滑動特徵佇列、$W_2^2$ / KL 切換與 Update-then-Predict**：
+- [ ] **6.3 實作滑動特徵佇列、** $W_2^2$ **/ KL 切換與 Update-then-Predict**：
   1. 維護容量 `Q` 之 FIFO 歷史特徵佇列 `queue`（僅存 `.detach()` 後的投影特徵）。
   2. 決定該批更新步數：`n_steps = init_steps_per_batch`（若 $t \le M_0$）或 `steps_per_batch`（若 $t > M_0$）。
   3. 若 $\gamma_t \ge 10^{-3}$：
-     - 執行 `n_steps` 次梯度步迴圈（每次迴圈皆重新前向 `g_\phi(B_t)` 建圖，避免重複對同一計算圖反向傳播）：
-       - 計算帶梯度投影特徵 $\tilde{Z}_t = (g_\phi(B_t) - \mu_S) V_s$。
-       - 將歷史 `queue`（若有，皆已 `.detach()`）與 $\tilde{Z}_t$ 串接成 $\tilde{Q}_t$（保留最新 `Q` 筆，確保 $\tilde{Z}_t$ 完整參與梯度）。
-       - 若 `len(\tilde{Q}_t) >= 2`，計算 $\tilde{\mu}_t = \text{mean}(\tilde{Q}_t, \text{dim}=0)$、$\tilde{\lambda}_t = \text{var}(\tilde{Q}_t, \text{dim}=0, \text{unbiased}=\text{False})$、$\tilde{\sigma}_t = \sqrt{\tilde{\lambda}_t + 10^{-6}}$。
+     - 執行 `n_steps` 次梯度步迴圈（每次迴圈皆重新前向 $g_\phi(B_t)$ 建圖，避免重複對同一計算圖反向傳播）：
+       - 計算帶梯度投影特徵 $\tilde Z_t = (g_\phi(B_t) - \mu_S) V_s$。
+       - 將歷史 `queue`（若有，皆已 `.detach()`）與 $\tilde Z_t$ 串接成 $\tilde Q_t$（保留最新 `Q` 筆，確保 $\tilde Z_t$ 完整參與梯度）。
+       - 若 $|\tilde Q_t| \ge 2$，計算 $\tilde\mu_t = \text{mean}(\tilde Q_t, \text{dim}=0)$、$\tilde\lambda_t = \text{var}(\tilde Q_t, \text{dim}=0, \text{unbiased}=\text{False})$、$\tilde\sigma_t = \sqrt{\tilde\lambda_t + 10^{-6}}$。
        - 依 `std_target` 選取目標標準差 $\sigma_{\text{ref}}^H$（`"within"` 用 $\sigma_{\text{within}}^H$；`"pooled"` 用 $\sigma^H$），計算對齊損失：
          - `"w2"`：
-           $$\mathcal{L}_{\text{align}} = \sum_{d=1}^{K} \alpha_d \Big[ (\tilde{\mu}_{t,d} - \mu_d^H)^2 + \lambda_\sigma (\tilde{\sigma}_{t,d} - \sigma_{\text{ref},d}^H)^2 \Big]$$
-         - `"kl"`：以雙向對稱 KL 對齊 $\mathcal{N}(\mu_d^H, (\sigma_{\text{ref},d}^H)^2)$。
-       - 計算 $\mathcal{L}_{\text{TA-SSA}} = \gamma_t \cdot \mathcal{L}_{\text{align}}$，反向傳播、梯度裁切 `grad_clip` 並執行 `optimizer.step()`。
-     - 完成 `n_steps` 更新後，以 `torch.no_grad()` 將更新後的 $\tilde{Z}_t^{\text{new}}$ 推入 `queue`（截斷至長度 `Q`）。
+
+           $$
+           \mathcal L_{\text{align}} = \sum_{d=1}^{K} \alpha_d \Big[ (\tilde\mu_{t,d} - \mu_d^H)^2 + \lambda_\sigma (\tilde\sigma_{t,d} - \sigma_{\text{ref},d}^H)^2 \Big]
+           $$
+
+         - `"kl"`：以雙向對稱 KL 對齊 $\mathcal N(\mu_d^H, (\sigma_{\text{ref},d}^H)^2)$。
+       - 計算 $\mathcal L_{\text{TA-SSA}} = \gamma_t \cdot \mathcal L_{\text{align}}$，反向傳播、梯度裁切 `grad_clip` 並執行 `optimizer.step()`。
+     - 完成 `n_steps` 更新後，以 `torch.no_grad()` 將更新後的 $\tilde Z_t^{\text{new}}$ 推入 `queue`（截斷至長度 `Q`）。
   4. 若 $\gamma_t < 10^{-3}$：跳過反向傳播與佇列更新。
   5. **Update-then-Predict**：以 `torch.no_grad()` 執行 `y_hat = model(B_t)`，回傳 `(y_hat, d_t, gamma_t)`。
 
@@ -376,10 +412,10 @@ tta:
     8. `Ablation 5: KL Divergence (w/o W2)`
     9. `TA-SSA (Ours)`
 - [ ] **7.2 實作繪圖腳本 (`scripts/05_plot_results.py`)**（同時輸出 300 DPI PNG 與向量 PDF 至 `outputs/figures/`）：
-  - **圖 1（全壽命 RUL 預測對比）**：繪製 True RUL、Source-Only、Original SSA、Hard FPT、TA-SSA，背景依 TA-SSA $\gamma_t$ 繪製三階段色帶（H: `#dbeafe`、$T\,[\hat{\tau}_L, \hat{\tau}_U]$: `#fef3c7`、D: `#ffe4e6`）。
+  - **圖 1（全壽命 RUL 預測對比）**：繪製 True RUL、Source-Only、Original SSA、Hard FPT、TA-SSA，背景依 TA-SSA $\gamma_t$ 繪製三階段色帶（H: `#dbeafe`、$T [\hat\tau_L, \hat\tau_U]$: `#fef3c7`、D: `#ffe4e6`）。
   - **圖 2（長壽 vs. 短命軸承監控軌跡）**：上下雙圖呈現振動 RMS、$d_t$（$t < M_0$ 留白）、$\delta$ 與 $\gamma_t$。
   - **圖 3（消融量化對比長條圖）**：對比 9 組之 Macro-RMSE、`Health_MAE`、`Degrad_RMSE`、`Asymmetric_Score`。
-  - **圖 4（超參數敏感度分析）**：針對 Task A 掃描 $k \in \{1.0, 1.5, 2.0, 3.0\}$、$c \in \{3.5, 4.0, 4.5, 5.5\}$、$\text{lr}_{\text{tta}} \in \{5\times 10^{-4}, 10^{-3}, 2\times 10^{-3}, 5\times 10^{-3}\}$ 與 $Q \in \{32, 64, 128\}$。
+  - **圖 4（超參數敏感度分析）**：針對 Task A 掃描 $k \in \lbrace 1.0, 1.5, 2.0, 3.0 \rbrace$、$c \in \lbrace 3.5, 4.0, 4.5, 5.5 \rbrace$、`tta.lr` $\in \lbrace 5\times 10^{-4}, 10^{-3}, 2\times 10^{-3}, 5\times 10^{-3} \rbrace$ 與 $Q \in \lbrace 32, 64, 128 \rbrace$。
 - [ ] **7.3 執行 Task B（XJTU-SY 高負載外插）**：
   - 以 `configs/xjtu_load_extrap.yaml` 依序執行 `02_train_source.py` $\to$ `03_extract_stats.py` $\to$ `04_run_benchmark.py` $\to$ `05_plot_results.py`。
 - [ ] **7.4 擴充第二主力資料集 PRONOSTIA (FEMTO-ST) 並執行 Task C**：
@@ -389,13 +425,13 @@ tta:
     - 僅讀取 `acc_*.csv` 檔案（排除 `temp_*.csv`），依檔名編號自然排序。
     - 檔案**無表頭（`header=None`）**、共 6 欄，水平與垂直振動位於**索引 `4` 與 `5`**（0-indexed）。
     - **混合分隔符自動處理**：檢查首行是否含分號 `;` 自動切換分隔符（`sep = ";" if ";" in first_line else ","`），正確解析如 `Bearing1_4` 等分號格式檔案。
-    - 每檔長度 $2{,}560$ 點（取樣率 $25.6\text{ kHz}$，每 10 秒 1 檔），每檔擷取前 `window_size = 2048` 點（`windows_per_file = 1`），FFT 輸出形狀為 `(2, 1024)`；未正規化張量與 1-indexed `file_idx` 快取至 `data/processed/pronostia_{input_type}.pt`。
+    - 每檔長度 2,560 點（取樣率 25.6 kHz，每 10 秒 1 檔），每檔擷取前 `window_size = 2048` 點（`windows_per_file = 1`），FFT 輸出形狀為 `(2, 1024)`；未正規化張量與 1-indexed `file_idx` 快取至 `data/processed/pronostia_{input_type}.pt`。
   - 撰寫 `scripts/01b_verify_and_eda_pronostia.py`，驗證 17 顆全壽命軸承雙目錄檔案數與分隔符解析無誤，採相同 `fpt_consecutive_files` 連續越界防毛刺規則估算 1-indexed 檔案編號 $t_{\text{FPT}}$，產出 `configs/pronostia_fpt.yaml` 與 `outputs/figures/eda_pronostia_rms.png`，確認所有目標軸承滿足 $M_0 \times B < t_{\text{FPT}}$（以檔案編號計）。
   - 建立 `configs/pronostia_load_extrap.yaml`（**Task C：高負載突發退化外插**）：
     - Train：`Bearing1_1..1_6` (`1800 rpm / 4.0 kN`) + `Bearing2_1..2_6` (`1650 rpm / 4.2 kN`)
     - Source Val：`Bearing1_7` + `Bearing2_7`
     - Target Test：`Bearing3_1, Bearing3_2, Bearing3_3` (`1500 rpm / 5.0 kN`)
-    - 覆寫 TTA 參數（適配 `Bearing3_3` 僅 434 檔長度）：`tta.batch_size: 8`（`Bearing3_3` 共 55 批）、`tta.init_batches_M0: 3`（24 檔約 $4$ 分鐘）、`tta.queue_size_Q: 32`、`tta.fixed_window_steps: [8, 25]`。
+    - 覆寫 TTA 參數（適配 `Bearing3_3` 僅 434 檔長度）：`tta.batch_size: 8`（`Bearing3_3` 共 55 批）、`tta.init_batches_M0: 3`（24 檔約 4 分鐘）、`tta.queue_size_Q: 32`、`tta.fixed_window_steps: [8, 25]`。
   - 依序執行 `02_train_source.py` $\to$ `03_extract_stats.py` $\to$ `04_run_benchmark.py` $\to$ `05_plot_results.py`。
 
 #### 驗收標準
