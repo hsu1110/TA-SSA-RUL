@@ -208,6 +208,8 @@ tta:
 
 ### Phase 3：統一 1D 骨幹、平衡採樣與 Baseline 1 (Source-Only)
 
+Task A 的來源端使用八顆訓練軸承與兩顆驗證軸承。設定、逐顆標籤及選模結果見 [Task A 設定](configs/xjtu_speed_extrap.yaml)、[FPT 稽核](outputs/results/task_a/source_fpt.csv) 與 [Source-Only 報告](outputs/results/task_a/SOURCE_ONLY.md)。工況 3 的正式評估另行進行。
+
 #### 任務清單
 - [ ] **3.1 實作 `src/models/backbone_1d.py`**：
   - 實作 `ResNet1D18`（4 階段 1D Residual Blocks + `BatchNorm1d` + `AdaptiveAvgPool1d(1)`，$D = 256$）。

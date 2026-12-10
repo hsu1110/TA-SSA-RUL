@@ -45,3 +45,13 @@ Task A 保留工況 3 的五顆軸承，適合檢驗較高轉速、較低負載�
 資料取自 [XJTU-SY 官方資料說明](https://github.com/WangBiaoXJTU/xjtu-sy-bearing-datasets) 所述資料集的[公開鏡像第一個分卷](https://huggingface.co/datasets/DavidNguyen/XJTU-SY_Bearing_Datasets/blob/274226336036cd8deb2c40b4ba323af2d11a7290/Data/XJTU-SY_Bearing_Datasets.part01.rar)。本次下載該分卷前 83,886,080 bytes（SHA-256 `a9712c0ee15d607b3c12dd7e3fe0941951dbbcda7dbdef73aa7971a0694a33ed`），完整擷取其中 Bearing1_1 的 1.csv 至 123.csv。將此軸承置於 `data/raw/XJTU-SY/35Hz12kN/Bearing1_1/`，從專案根目錄執行 `python scripts/01_xjtu_source_pilot.py` 即可重算。[逐檔 RMS](outputs/results/pilot_bearing1_1/rms.csv) · [試驗摘要](outputs/results/pilot_bearing1_1/summary.json)
 
 後續使用另外七顆來源訓練軸承檢查標記規則能否涵蓋持續退化，再以兩顆獨立來源驗證軸承選 Source-Only checkpoint。預先定義找不到連續越界時的缺值處理，並記錄每顆軸承的有效階段樣本數。正式目標工況保留至方法及超參數鎖定後評估。
+
+### Task A 來源端複核
+
+同一規則在八顆訓練軸承及兩顆來源驗證軸承均能標記 FPT。每顆在確認檔之後，至少一個通道的 RMS 持續越界。原始檔名均連續，2,182 檔的 CRC 已逐檔與資料分卷核對。若其他軸承無法得到連續五檔越界，稽核程式會保留缺值，訓練程式會指明該顆軸承並停止。
+
+本次取用同一鏡像的前兩個 RAR 分卷。分卷 01 的 SHA-256 為 `c500657353f089a4ab50212ff4ddfc7b982729e92e2b127440c8ad881d80b968`，分卷 02 為 `4dfa6286a8e9c7cec1e925b347642349f36e27ab3f703c90d1d08977b7b4f61f`。[固定版本的資料分卷](https://huggingface.co/datasets/DavidNguyen/XJTU-SY_Bearing_Datasets/tree/274226336036cd8deb2c40b4ba323af2d11a7290/Data)
+
+各顆的退化段長度相差很大。Bearing2_4 只有 11 個退化檔，階段平衡採樣會重複使用這些視窗。Bearing2_3 在第 128 檔出現持續偏移，約第 310 檔之後才出現更明顯的振幅上升。兩段式標籤在兩者之間已持續下降。解讀該顆的退化誤差時，應保留「首次持續越界」與物理退化速度的差異。[逐顆 FPT 曲線](outputs/results/task_a/source_fpt.png) · [訓練與驗證結果](outputs/results/task_a/SOURCE_ONLY.md)
+
+三個 seed 均訓練 80 個 epoch，依兩顆來源驗證軸承等權的 Macro-RMSE，分別選出 seed 42 的第 24、seed 123 的第 36 與 seed 2026 的第 43 個 epoch。三次驗證 Macro-RMSE 為 0.0775 ± 0.0039（樣本標準差）。Bearing1_5、Bearing2_5 的退化期 RMSE 接近（0.0762、0.0768），健康期 MAE 則相差約一倍（0.0815、0.0390）。後續健康期對齊實驗可以直接用這三份來源 checkpoint 做配對比較。

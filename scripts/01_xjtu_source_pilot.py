@@ -4,44 +4,33 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 from matplotlib.figure import Figure
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.datasets.xjtu_sy import (
+    BASELINE, CONSECUTIVE, channel_rms, detect_fpt, fft_windows, read_signal, source_files,
+)
+
 
 def run(root: Path, output: Path) -> None:
-    folder = root / "35Hz12kN" / "Bearing1_1"
-    files = sorted(folder.glob("*.csv"), key=lambda path: int(path.stem))
-    if [p.stem for p in files] != [str(i) for i in range(1, 124)]:
-        raise ValueError(f"Expected 1.csv through 123.csv in {folder}")
+    files = source_files(root, "Bearing1_1")
 
     all_rms = []
     for path in files:
-        with path.open(encoding="utf-8-sig") as source:
-            columns = next(csv.reader([source.readline()]))
-            if columns != ["Horizontal_vibration_signals", "Vertical_vibration_signals"]:
-                raise ValueError(f"Unexpected channel order in {path}")
-            signal = np.loadtxt(source, delimiter=",", ndmin=2)
-        if signal.shape != (32768, 2) or not np.isfinite(signal).all():
-            raise ValueError(f"Invalid signal in {path}")
-        all_rms.append(np.sqrt(np.mean(signal**2, axis=0)))
-        windows = signal.T.reshape(2, 16, 2048).transpose(1, 0, 2)
-        features = np.log1p(np.abs(np.fft.rfft(windows, axis=-1)[..., 1:]))
+        signal = read_signal(path)
+        all_rms.append(channel_rms(signal))
+        features = fft_windows(signal)
         if features.shape != (16, 2, 1024) or not np.isfinite(features).all():
             raise ValueError(f"Invalid FFT features in {path}")
 
     # Pilot choices fixed before inspecting the trajectory.
-    baseline_files = 20
-    consecutive = 5
+    baseline_files = BASELINE
+    consecutive = CONSECUTIVE
     rms = np.stack(all_rms)
-    initial = rms[:baseline_files]
-    threshold = initial.mean(axis=0) + 3 * initial.std(axis=0, ddof=0)
-    above = rms > threshold
-    fpt = next(
-        (start + 1 for start in range(baseline_files, len(rms) - consecutive + 1)
-         if above[start:start + consecutive].all(axis=0).any()),
-        None,
-    )
+    fpt, threshold, _ = detect_fpt(rms)
     summary = {
         "bearing": "Bearing1_1", "split": "Task A source train",
         "files": len(files), "windows": len(files) * 16,

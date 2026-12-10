@@ -1,0 +1,13 @@
+name: xjtu_speed_extrap
+train_bearings: [Bearing1_1, Bearing1_2, Bearing1_3, Bearing1_4, Bearing2_1, Bearing2_2, Bearing2_3, Bearing2_4]
+val_bearings: [Bearing1_5, Bearing2_5]
+target_bearings: [Bearing3_1, Bearing3_2, Bearing3_3, Bearing3_4, Bearing3_5]
+seeds: [42, 123, 2026]
+input_type: fft
+window_size: 2048
+model: ResNet1D18
+epochs: 80
+batch_size: 64
+samples_per_bearing_per_epoch: 1024
+lr: 0.001
+weight_decay: 0.0001
