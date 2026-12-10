@@ -4,19 +4,19 @@
 
 所有程式碼必須嚴格遵守以下 8 條規格：
 
-1. **單一預訓練骨幹**：`Source-Only`、`Original SSA`、所有消融組與 `TA-SSA` 必須共用同一顆離線預訓練完成的 1D 模型權重（Checkpoint）、相同前處理、相同隨機種子與相同評估指標。
+1. **單一預訓練骨幹**：`Source-Only`、`SSA (Online RUL)`、所有消融組與 `TA-SSA` 必須共用同一顆離線預訓練完成的 1D 模型權重（Checkpoint）、相同前處理、相同隨機種子與相同評估指標。
 2. **純線性迴歸頭**：模型切分為特徵提取器 $g_\phi(x) = z \in \mathbb{R}^D$ 與單層線性迴歸頭 $h_\psi(z) = w^\top z + b$（`nn.Linear(D, 1)`）。訓練與推論時 `nn.Linear` 後方禁止接 Sigmoid 或 ReLU；僅於計算評估指標時對預測值執行 `clamp(0.0, 1.0)`。
 3. **保序串流測試與獨立重置**：目標工況測試 DataLoader 必須設定 `shuffle=False`、`drop_last=False`。每顆測試軸承完測後，必須將模型權重、優化器狀態、佇列與門控狀態完全重置回初始 Source-Only Checkpoint。
 4. **BN 模式與可更新參數**：
    - 在 `TA-SSA` 與所有純健康對齊消融組中，凍結線性頭 $h_\psi$ 與全部 `Conv1d`，**僅開放 `encoder` 內 `BatchNorm1d` 的仿射參數（`weight`、`bias`）更新**，且所有 `BatchNorm1d` **強制維持 `eval()` 模式**（鎖定來源 `running_mean` 與 `running_var`）。
-   - `Original SSA` 之 BN 模式依 Phase 1.5 核對 `refs/regression-tta/adaptation.py` 原作實作設定。
+   - `SSA (Online RUL)` 之 BN 模式依 Phase 1.5 核對 `refs/regression-tta/adaptation.py` 原作實作設定。
 5. **雙編碼器隔離**：監控編碼器 $g_{\phi_0}$ 必須透過 `copy.deepcopy(model.encoder)` 建立，全程鎖定 `eval()` 且全部參數 `requires_grad_(False)`。
 6. **嚴格無來源且零目標標籤洩漏 (Source-Free & Target-Label-Free)**：
-   - Phase 5 與 Phase 6 禁止讀取任何來源原始波形資料，僅允許載入 Phase 4 輸出之 `source_stats.pt`。
+   - Phase 5 與 Phase 6 禁止讀取任何來源原始波形資料，僅允許載入來源 checkpoint 與離線來源摘要（含 FR 所需分箱統計）。
    - `ssa.py` 與 `ta_ssa.py` 測試適應迴圈僅允許接收輸入訊號張量 $B_t$，**嚴禁傳入或讀取目標軸承之 `y_true`、`is_healthy` 或 `fpt.yaml` 中的** $t_{\text{FPT}}$（目標標籤僅供串流結束後計算評估指標）。
 7. **評估標籤與階段劃分定義**：
-   - **Ground Truth**：統一採標準兩段式 RUL（$t$ 與離線真實退化起點 $t_{\text{FPT}}$ 一律為 **1-indexed 原始 CSV 檔案編號**；$t \le t_{\text{FPT}}$ 時 $y_t = 1.0$，$t > t_{\text{FPT}}$ 時線性遞減至 $0.0$；同一支 CSV 切出之所有視窗共享相同標籤）。
-   - **線上 H / T / D 三階段區間**：由 `TA-SSA` 線上無標籤軟門控 $\gamma_t$ 動態估計定義：$\gamma_t > 0.95$ 為健康期 H；$0.05 \le \gamma_t \le 0.95$ 為線上估計過渡區間 $T [\hat\tau_L, \hat\tau_U]$；$\gamma_t < 0.05$ 為退化期 D（與離線真實標籤轉折點 $t_{\text{FPT}}$ 嚴格區分）。
+   - **Ground Truth**：統一採標準兩段式 RUL（$t$ 與離線估計退化起點 $t_{\text{FPT}}$ 一律為 **1-indexed 原始 CSV 檔案編號**；$t \le t_{\text{FPT}}$ 時 $y_t = 1.0$，$t > t_{\text{FPT}}$ 時線性遞減至 $0.0$；同一支 CSV 切出之所有視窗共享相同標籤）。
+   - **線上 H / T / D 三階段區間**：由 `TA-SSA` 線上無標籤軟門控 $\gamma_t$ 動態估計定義：$\gamma_t > 0.95$ 為健康期 H；$0.05 \le \gamma_t \le 0.95$ 為線上估計過渡區間 $T [\hat\tau_L, \hat\tau_U]$；$\gamma_t < 0.05$ 為退化期 D（與離線估計標籤轉折點 $t_{\text{FPT}}$ 嚴格區分）。
 8. **數值穩定性與裝置規範**：
    - 所有線上變異數計算一律使用 `unbiased=False`；標準差計算一律寫為 `torch.sqrt(var + 1e-6)`（`+ 1e-6` 位於根號內）。
    - 當目標串流最後一批樣本數 `len(B_t) < 2` 且未使用特徵佇列時，跳過該步適應更新，直接前向推論。
@@ -33,8 +33,8 @@ TA-SSA-RUL/
 ├── requirements.txt
 ├── configs/
 │   ├── default.yaml               # 預設超參數範本
-│   ├── xjtu_fpt.yaml              # XJTU-SY 15 顆軸承真實 t_FPT (1-indexed file_idx) 設定表
-│   ├── pronostia_fpt.yaml         # PRONOSTIA 17 顆軸承真實 t_FPT (1-indexed file_idx) 設定表
+│   ├── xjtu_fpt.yaml              # XJTU-SY 15 顆軸承離線估計 t_FPT (1-indexed file_idx) 設定表
+│   ├── pronostia_fpt.yaml         # PRONOSTIA 17 顆軸承離線估計 t_FPT (1-indexed file_idx) 設定表
 │   ├── xjtu_speed_extrap.yaml     # Task A: XJTU Cond 1+2 -> Cond 3 (2400 rpm)
 │   ├── xjtu_load_extrap.yaml      # Task B: XJTU Cond 2+3 -> Cond 1 (12 kN)
 │   └── pronostia_load_extrap.yaml # Task C: PRONOSTIA Cond 1+2 -> Cond 3 (5.0 kN)
@@ -60,7 +60,7 @@ TA-SSA-RUL/
 │   │   └── backbone_1d.py         # 1D-ResNet18 與 WDCNN（統一介面）
 │   └── methods/
 │       ├── source_only.py         # Baseline 1
-│       ├── ssa.py                 # Baseline 2 (ICLR 2025 原版對稱 KL)
+│       ├── ssa.py                 # SSA (Online RUL)，單批雙向 KL
 │       └── ta_ssa.py              # TA-SSA 與 5 組消融開關統一實作
 ├── scripts/
 │   ├── 01_verify_and_eda_xjtu.py
@@ -125,14 +125,13 @@ tta:
   sigma_floor_ratio: 0.10          # sigma_d0 保護下界係數（公式中記為 \rho_{\text{floor}}）
   ema_beta: 0.7
   threshold_c: 4.5                 # 軟門控過渡中點 (3sigma->0.953, 4.5sigma->0.500, 6sigma->0.047)
-  hard_threshold_c: 3.0            # Hard FPT (Ablation 3) 觸發門檻 (3sigma)
+  hard_threshold_c: 4.5            # 與 Soft Gate 同中心；3.0 僅供來源端敏感度分析
   sigmoid_k: 2.0
   queue_size_Q: 64                 # xjtu_sy=64; pronostia 覆寫為 32
   std_target: within               # within | pooled
   lambda_sigma: 1.0
   monotonic_gate: true
   skip_threshold: 1.0e-3
-  fixed_window_steps: [10, 30]     # xjtu_sy=[10, 30]; pronostia 覆寫為 [8, 25]
   eps: 1.0e-6
 ```
 
@@ -140,27 +139,29 @@ tta:
 
 ## 3. 分階段實作規格
 
+最新實驗矩陣依 [會議決議](DISCUSSION.md) 更新。雙基準 v2 的啟動條件見 [研究問題](RESEARCH.md)。
+
 ### Phase 1：環境建置與參考程式碼下載
 
 #### 任務清單
 - [ ] **1.1 建立專案目錄**：依第 1 節建立完整資料夾。
-- [ ] **1.2 建立虛擬環境**（Python 3.10 或 3.11，Windows PowerShell）：
+- [x] **1.2 建立虛擬環境**（Python 3.10 或 3.11，Windows PowerShell）：
   ```powershell
   python -m venv .venv
   .\.venv\Scripts\Activate.ps1
   python -m pip install --upgrade pip
   ```
-- [ ] **1.3 建立 `requirements.txt` 並安裝相依套件**：
+- [x] **1.3 建立 `requirements.txt` 並安裝相依套件**：
   - 套件清單：`torch`, `numpy`, `scipy`, `pandas`, `scikit-learn`, `pyyaml`, `matplotlib`, `seaborn`, `tqdm`, `pytest`（不安裝 `rul-datasets` / `pytorch-lightning`）。
   - 實作 `src/utils/device.py`：提供 `get_device()`（自動偵測 CUDA / ROCm / DirectML / MPS / CPU）與 `seed_everything(seed)`。
-- [ ] **1.4 下載外部參考專案至 `refs/`**：
+- [x] **1.4 下載外部參考專案至 `refs/`**：
   ```powershell
   mkdir refs
   git clone https://github.com/kzkadc/regression-tta.git refs/regression-tta
   git clone https://github.com/ZhaoZhibin/DL-based-Intelligent-Diagnosis-Benchmark.git refs/DL-based-Diagnosis
   git clone https://github.com/AaronCosmos/wdcnn_bearning_fault_diagnosis.git refs/wdcnn_ref
   ```
-- [ ] **1.5 產出 `refs/SSA_NOTES.md`**：閱讀 `refs/regression-tta/` 內 `train_source.py`、`feature_stats.py`、`adaptation.py`，逐項記錄：
+- [x] **1.5 產出 `refs/SSA_NOTES.md`**：閱讀 `refs/regression-tta/` 內 `train_source.py`、`feature_stats.py`、`adaptation.py`，逐項記錄：
   1. PCA 主成分數 $K$ 選取邏輯。
   2. $\alpha_d = 1 + |w^\top v_d^s|$ 中 $w$ 是否正規化。
   3. 雙向對稱 KL 散度公式與 `eps` 數值保護位置。
@@ -172,6 +173,8 @@ tta:
 
 ---
 
+本機已用 Python 3.10.11、PyTorch 2.14.1 CPU 與 NumPy 2.2.6 驗證環境和首次來源端試驗。
+
 ### Phase 2：XJTU-SY 資料驗證、探索與前處理管線
 
 #### 任務清單
@@ -179,10 +182,10 @@ tta:
   - `35Hz12kN/`（Cond 1: `2100 rpm / 12 kN`, `Bearing1_1` 至 `Bearing1_5`）
   - `37.5Hz11kN/`（Cond 2: `2250 rpm / 11 kN`, `Bearing2_1` 至 `Bearing2_5`）
   - `40Hz10kN/`（Cond 3: `2400 rpm / 10 kN`, `Bearing3_1` 至 `Bearing3_5`）
-  - CSV 規格：取樣率 25.6 kHz，每檔 1 分鐘（32,768 點），有表頭、逗號分隔，2 通道（水平、垂直振動）。
+  - CSV 規格：取樣率 25.6 kHz，每分鐘採一檔（1.28 秒、32,768 點），有表頭、逗號分隔，2 通道（水平、垂直振動）。
 - [ ] **2.2 撰寫 `scripts/01_verify_and_eda_xjtu.py`**：
   - 檢查 15 顆軸承資料夾存在，並以自然數字排序（`int(Path(f).stem)`）讀取 `1.csv, 2.csv, ..., N.csv`。
-  - 印出 15 顆軸承總檔案數（分鐘數）表，計算每分鐘雙通道 RMS，依初期穩態 $3\sigma$ 門檻搭配**連續 `fpt_consecutive_files`（預設 5）個檔案皆超過門檻**之防毛刺條件估算各軸承真實退化起點 $t_{\text{FPT}}$（定義為 **1-indexed 原始檔案編號**，取連續越界之首檔），輸出 `configs/xjtu_fpt.yaml` 與 15 子圖 `outputs/figures/eda_xjtu_rms.png`。
+  - 印出 15 顆軸承總檔案數（分鐘數）表，計算每分鐘雙通道 RMS，依初期穩態 $3\sigma$ 門檻搭配**連續 `fpt_consecutive_files`（預設 5）個檔案皆超過門檻**之防毛刺條件離線估算各軸承退化起點 $t_{\text{FPT}}$（定義為 **1-indexed 原始檔案編號**，取連續越界之首檔），輸出 `configs/xjtu_fpt.yaml` 與 15 子圖 `outputs/figures/eda_xjtu_rms.png`。
   - 核對短命軸承 `Bearing3_5`（總長 114 分鐘）之 $t_{\text{FPT}}$ 合理性，並驗證所有目標軸承滿足 $M_0 < t_{\text{FPT}}$（以檔案編號計）。
 - [ ] **2.3 實作 `src/datasets/xjtu_sy.py`**：
   - 每支 CSV（32,768 點，檔案編號 `file_idx` 記為 $t \in [1, T_{\text{end}}]$）無重疊切分為 `16` 個 `window_size = 2048` 視窗，對應單檔 1 分鐘等於 1 個測試 batch（`batch_size = 16`）。
@@ -241,7 +244,7 @@ tta:
 
 #### 驗收標準
 1. `ResNet1D18` 與 `WDCNN` 皆通過 `(2, 1024)` 與 `(2, 2048)` 虛擬張量前向形狀測試。
-2. Task A Source Val Macro-RMSE $< 0.10$；Target Test (`2400 rpm`) 成功輸出 5 顆軸承指標與預測曲線圖。
+2. 報告 Task A Source Val Macro-RMSE（0.10 為參考目標）；Target Test (`2400 rpm`) 成功輸出 5 顆軸承指標與預測曲線圖。
 
 ---
 
@@ -269,6 +272,7 @@ tta:
        - 等軸承健康均值：先算各訓練軸承健康均值 $\mu_b^H = \text{mean}(\tilde Z_{S,b}^H, \text{dim}=0)$，再取等權平均 $\mu^H = \frac{1}{B_{\text{train}}} \sum_{b=1}^{B_{\text{train}}} \mu_b^H$。
        - 等軸承合併健康變異數與標準差：$\lambda^H = \sum_{i \in H} p_i^H (\tilde z_i^H - \mu^H)^2$，$\sigma^H = \sqrt{\lambda^H + 10^{-6}}$。
        - 單軸承內平均健康標準差 $\sigma_{\text{within}}^H$：先對每顆訓練軸承各自計算健康段投影之 $\sqrt{\text{var}(\tilde Z_{S,b}^H, \text{dim}=0, \text{unbiased}=\text{False}) + 10^{-6}}$，再對所有訓練軸承取等權平均。
+  - 為 FR 另存訓練軸承特徵與預測輸出的逐維分箱邊界及直方圖機率，評估時與同一 seed 的 checkpoint 配對。
   - 轉回 `torch.float32` 儲存至 `outputs/checkpoints/{exp_name}_seed{seed}_source_stats.pt`，鍵值包含：`{mu_S, V_s, alpha, var_all, mu_H, std_H, std_H_within, var_H, K, explained_var_ratio}`。
 
 #### 驗收標準
@@ -277,9 +281,10 @@ tta:
 
 ---
 
-### Phase 5：Baseline 2 — 原版 SSA (ICLR 2025)
+### Phase 5：外部對照組 BN-adapt、FR 與 SSA (Online RUL)
 
 #### 任務清單
+- [ ] **外部對照組**：BN-adapt 僅以無標籤批次調整 BN 統計。FR 依據回歸版論文附錄 C.3，從訓練軸承離線保存特徵及線性頭輸出的直方圖與分箱資訊，目標端以 soft-binning 對齊。兩組皆沿用相同來源 checkpoint、保序批次、逐軸承重置及評估規則；記錄 BN 統計更新時機，避免同批重複寫入 running statistics。
 - [ ] **5.1 實作 `src/methods/ssa.py`**（對照 `refs/regression-tta/adaptation.py` 與 `refs/SSA_NOTES.md`）：
   - 初始化：載入 Source-Only Checkpoint 與 `source_stats.pt`；凍結全部參數後，僅開啟 `encoder` 內 `BatchNorm1d` 之 `weight` 與 `bias` 梯度（BN 執行模式依 `refs/SSA_NOTES.md` 設定），建立 `Adam(lr=tta.lr)`。
   - 介面強制只接受單批訊號 `adapt_and_predict(batch_x)`（嚴禁傳入目標標籤）。
@@ -304,7 +309,7 @@ tta:
 
 #### 驗收標準
 1. 在 Task A 5 顆軸承完整執行無 `NaN` / `Inf`。
-2. 輸出 `outputs/figures/check_ssa_behavior.png` 對比 True RUL、Source-Only 與 Original SSA。
+2. 輸出 `outputs/figures/check_ssa_behavior.png` 對比 True RUL、Source-Only 與 SSA (Online RUL)。
 
 ---
 
@@ -318,9 +323,8 @@ tta:
   | :--- | :---: | :---: | :---: | :--- |
   | `TA-SSA (Ours)` | `"soft"` | `True` | `"w2"` | `monotonic_gate=True`, $c=4.5, k=2.0$ |
   | `Ablation 1: w/o Gate` | `"none"` | `True` | `"w2"` | $\gamma_t \equiv 1.0$ |
-  | `Ablation 2a: Fixed-Window (Short)` | `"fixed"` | `True` | `"w2"` | `fixed_window_steps[0]`（XJTU `10` / PRONOSTIA `8`） |
-  | `Ablation 2b: Fixed-Window (Long)` | `"fixed"` | `True` | `"w2"` | `fixed_window_steps[1]`（XJTU `30` / PRONOSTIA `25`） |
-  | `Ablation 3: Hard FPT` | `"hard"` | `True` | `"w2"` | 過 $\delta_{\text{hard}}$（$c_{\text{hard}}=3.0$）永久鎖 $0$ |
+  | `Ablation 2: w/o Healthy Anchor` | `"soft"` | `True` | `"w2"` | 改用全壽命 PCA 中心（投影均值為零）及各主成分標準差，其餘設定同 v1 |
+  | `Ablation 3: Hard Gate` | `"hard"` | `True` | `"w2"` | 過 $\delta_{\text{hard}}$（$c_{\text{hard}}=4.5$）永久鎖 $0$ |
   | `Ablation 4: w/o Frozen Monitor` | `"soft"` | `False` | `"w2"` | 用適應中 $g_\phi$ 監控 |
   | `Ablation 5: KL Divergence` | `"soft"` | `True` | `"kl"` | 對稱 KL 對齊純健康區 |
 
@@ -358,7 +362,6 @@ tta:
      - 依 `gate_mode` 計算 $\gamma_t$：
        - `"soft"`：$\gamma_t^{\text{raw}} = \frac{1}{1 + \exp\big(k \cdot (d_t - \delta) / \sigma_{d,0}\big)}$；若 `monotonic_gate=True`，則 $\gamma_t = \min(\gamma_{t-1}, \gamma_t^{\text{raw}})$。
        - `"none"`：$\gamma_t = 1.0$。
-       - `"fixed"`：若 $t \le N_{\text{fixed}}$ 則 $\gamma_t = 1.0$，否則 $\gamma_t = 0.0$。
        - `"hard"`：若先前已觸發或 $d_t \ge \delta_{\text{hard}}$ 則永久設 $\gamma_t = 0.0$，否則 $\gamma_t = 1.0$。
 
 - [ ] **6.3 實作滑動特徵佇列、** $W_2^2$ **/ KL 切換與 Update-then-Predict**：
@@ -388,34 +391,35 @@ tta:
   2. 所有 `Conv1d` 參數與 `head` 參數與初始值完全相等。
   3. `TA-SSA` 全部 `BatchNorm1d` 的 `running_mean` 與 `running_var` 與初始值完全相等。
   4. 觸發 $\gamma_t < 10^{-3}$ 後的後續所有步驟，`BatchNorm1d` 的 `weight` 與 `bias` 零變動。
-  5. 注入最後一批長度為 1（`len(B_t) == 1`）的測試串流，`Original SSA` 與 `TA-SSA` 皆不產生 `NaN` 或 `Inf`（驗證 `y_hat` 全為有限值，且 `TA-SSA` 僅在 $t < M_0$ 時回傳 `d_t = nan`、於 $t \ge M_0$ 時全為有限值）。
+  5. 注入最後一批長度為 1（`len(B_t) == 1`）的測試串流，`SSA (Online RUL)` 與 `TA-SSA` 皆不產生 `NaN` 或 `Inf`（驗證 `y_hat` 全為有限值，且 `TA-SSA` 僅在 $t < M_0$ 時回傳 `d_t = nan`、於 $t \ge M_0$ 時全為有限值）。
   6. 檢查 `SSAAdapter.adapt_and_predict` 與 `TASSAAdapter.adapt_and_predict` 函式簽章僅接收輸入張量（無 `y_true` / `is_healthy` / `fpt` 參數），且 $d_t = \mu_{d,0}$ 時軟門控輸出滿足 $\gamma_t^{\text{raw}} > 0.99$。
 
 #### 驗收標準
 1. `pytest tests/test_invariants.py` 全部通過。
-2. 輸出 `Bearing3_1`（長壽）與 `Bearing3_5`（短命）之 `(d_t, gamma_t)` 診斷圖，確認健康期維持 $\gamma_t > 0.95$、進入退化前平滑由 $1 \to 0$ 且無反彈；Task A 整體 Macro-RMSE 與 `Health_MAE` 優於 `Source-Only` 與 `Original SSA`。
+2. 輸出 `Bearing3_1`（長壽）與 `Bearing3_5`（短命）之 `(d_t, gamma_t)` 診斷圖，檢查健康期是否維持 $\gamma_t > 0.95$、進入退化前平滑由 $1 \to 0$ 且無反彈；逐軸承報告相對於 Source-Only 與 SSA (Online RUL) 的配對差值，並記錄實際 BN 更新量及有效更新步數。優於對照組屬研究假說。
 
 ---
 
-### Phase 7：完整 9 組自動化基準測試、論文圖表與 PRONOSTIA 擴充
+### Phase 7：完整 10 組自動化基準測試、論文圖表與 PRONOSTIA 擴充
 
 #### 任務清單
 - [ ] **7.1 實作一鍵基準腳本 (`scripts/04_run_benchmark.py`)**：
-  - 針對指定任務 YAML 執行 `seeds = [42, 123, 2026]`，依序跑完以下 **9 組對照**，輸出 Mean $\pm$ Std 至 `outputs/results/{exp_name}_summary.csv` 與 `.md`（並存逐軸承預測軌跡 `.npz` 供繪圖）：
+  - 針對指定任務 YAML 執行 `seeds = [42, 123, 2026]`，依序跑完以下 **10 組對照**，輸出 Mean $\pm$ Std 至 `outputs/results/{exp_name}_summary.csv` 與 `.md`（並存逐軸承預測軌跡 `.npz` 供繪圖）：
     1. `Source-Only`
-    2. `Original SSA (ICLR 2025)`
-    3. `Ablation 1: w/o Gate (Full Health Align)`
-    4. `Ablation 2a: Fixed-Window (Short)`
-    5. `Ablation 2b: Fixed-Window (Long)`
-    6. `Ablation 3: Hard FPT`
-    7. `Ablation 4: w/o Frozen Monitor`
-    8. `Ablation 5: KL Divergence (w/o W2)`
-    9. `TA-SSA (Ours)`
+    2. `BN-adapt`
+    3. `Feature Restoration (FR)`
+    4. `SSA (Online RUL)`
+    5. `TA-SSA v1`
+    6. `w/o Gate`
+    7. `w/o Healthy Anchor`
+    8. `Hard Gate`
+    9. `w/o Frozen Monitor`
+    10. `KL Divergence (w/o W2)`
 - [ ] **7.2 實作繪圖腳本 (`scripts/05_plot_results.py`)**（同時輸出 300 DPI PNG 與向量 PDF 至 `outputs/figures/`）：
-  - **圖 1（全壽命 RUL 預測對比）**：繪製 True RUL、Source-Only、Original SSA、Hard FPT、TA-SSA，背景依 TA-SSA $\gamma_t$ 繪製三階段色帶（H: `#dbeafe`、$T [\hat\tau_L, \hat\tau_U]$: `#fef3c7`、D: `#ffe4e6`）。
+  - **圖 1（全壽命 RUL 預測對比）**：繪製 True RUL、Source-Only、SSA (Online RUL)、Hard Gate、TA-SSA，背景依 TA-SSA $\gamma_t$ 繪製三階段色帶（H: `#dbeafe`、$T [\hat\tau_L, \hat\tau_U]$: `#fef3c7`、D: `#ffe4e6`）。
   - **圖 2（長壽 vs. 短命軸承監控軌跡）**：上下雙圖呈現振動 RMS、$d_t$（$t < M_0$ 留白）、$\delta$ 與 $\gamma_t$。
-  - **圖 3（消融量化對比長條圖）**：對比 9 組之 Macro-RMSE、`Health_MAE`、`Degrad_RMSE`、`Asymmetric_Score`。
-  - **圖 4（超參數敏感度分析）**：針對 Task A 掃描 $k \in \lbrace 1.0, 1.5, 2.0, 3.0 \rbrace$、$c \in \lbrace 3.5, 4.0, 4.5, 5.5 \rbrace$、`tta.lr` $\in \lbrace 5\times 10^{-4}, 10^{-3}, 2\times 10^{-3}, 5\times 10^{-3} \rbrace$ 與 $Q \in \lbrace 32, 64, 128 \rbrace$。
+  - **圖 3（消融量化對比長條圖）**：對比 10 組之 Macro-RMSE、`Health_MAE`、`Degrad_RMSE`、`Asymmetric_Score`。
+  - **圖 4（超參數敏感度分析）**：在來源驗證或留一來源工況的 pseudo-target 上掃描 $k \in \lbrace 1.0, 1.5, 2.0, 3.0 \rbrace$、$c \in \lbrace 3.5, 4.0, 4.5, 5.5 \rbrace$、`tta.lr` $\in \lbrace 5\times 10^{-4}, 10^{-3}, 2\times 10^{-3}, 5\times 10^{-3} \rbrace$ 與 $Q \in \lbrace 32, 64, 128 \rbrace$。
 - [ ] **7.3 執行 Task B（XJTU-SY 高負載外插）**：
   - 以 `configs/xjtu_load_extrap.yaml` 依序執行 `02_train_source.py` $\to$ `03_extract_stats.py` $\to$ `04_run_benchmark.py` $\to$ `05_plot_results.py`。
 - [ ] **7.4 擴充第二主力資料集 PRONOSTIA (FEMTO-ST) 並執行 Task C**：
@@ -431,9 +435,9 @@ tta:
     - Train：`Bearing1_1..1_6` (`1800 rpm / 4.0 kN`) + `Bearing2_1..2_6` (`1650 rpm / 4.2 kN`)
     - Source Val：`Bearing1_7` + `Bearing2_7`
     - Target Test：`Bearing3_1, Bearing3_2, Bearing3_3` (`1500 rpm / 5.0 kN`)
-    - 覆寫 TTA 參數（適配 `Bearing3_3` 僅 434 檔長度）：`tta.batch_size: 8`（`Bearing3_3` 共 55 批）、`tta.init_batches_M0: 3`（24 檔約 4 分鐘）、`tta.queue_size_Q: 32`、`tta.fixed_window_steps: [8, 25]`。
+    - 覆寫 TTA 參數（適配 `Bearing3_3` 僅 434 檔長度）：`tta.batch_size: 8`（`Bearing3_3` 共 55 批）、`tta.init_batches_M0: 3`（24 檔約 4 分鐘）、`tta.queue_size_Q: 32`。
   - 依序執行 `02_train_source.py` $\to$ `03_extract_stats.py` $\to$ `04_run_benchmark.py` $\to$ `05_plot_results.py`。
 
 #### 驗收標準
-1. 完整產出 Task A（XJTU 高轉速外插）、Task B（XJTU 高負載外插）與 Task C（PRONOSTIA 高負載外插）三組 9 列對比成績表（CSV + Markdown）。
+1. 完整產出 Task A（XJTU 高轉速外插）、Task B（XJTU 高負載外插）與 Task C（PRONOSTIA 高負載外插）三組 10 列對比成績表（CSV + Markdown）。
 2. `outputs/figures/` 內四類論文圖表之 300 DPI PNG 與向量 PDF 皆已產出且無缺漏。

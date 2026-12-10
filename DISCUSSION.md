@@ -31,3 +31,17 @@ SSA 原版改寫是單批、每批一步；v1 使用歷史特徵與初期三步�
 - 加入 BN-adapt、FR、w/o Healthy Anchor；正式 v1 實驗為 4 個 baseline + 1 個主方法 + 5 個消融／機制比較。
 - 過渡期對齊列為候選 v2，見 RESEARCH.md。先做來源端特徵探索，不把未驗證方案直接寫成必須實作的演算法。
 - 目前 RUL 標籤維持兩段式，FPT 為離線估計而非物理真值。
+
+## 6. Task A 啟動紀錄與論文主張範圍
+
+Task A 保留工況 3 的五顆軸承，適合檢驗較高轉速、較低負載這個未見工況下的整體轉移效果。三個 XJTU-SY 工況的轉速與負載一起變動，Task A、B 均無法單獨識別其中一者的因果效果。每個 seed 先逐軸承算指標，再對軸承等權平均；比較方法時保留同顆軸承、同一 seed 的配對差值。16 個同檔視窗共享訊號來源和 RUL 標籤，不能當成 16 個獨立軸承。
+
+### 首次來源端試驗
+
+使用 Task A 訓練軸承 Bearing1_1 的完整 123 檔，每分鐘量測 1.28 秒雙通道振動。逐檔依數字編號檢查樣本數與通道，非重疊切成 16 個 2,048 點視窗，取 log1p 幅值頻譜並去除 DC。共 1,968 個視窗，每檔輸出形狀為 (16, 2, 1024)，全數通過有限值檢查。
+
+本次試驗固定以前 20 檔分別估計各通道 RMS 的平均值及母體標準差，從第 21 檔起尋找同一通道連續五檔高於平均值加三個標準差的首檔。水平通道在第 70–74 檔符合條件，離線標記為第 70 檔，最早可在第 74 檔確認。依專案兩段式標籤，第 1–70 檔為平台段，第 71–123 檔為遞減段。前 20 檔與通道合併方式都是這次先導試驗的選擇，須用其餘來源軸承檢查後再固定正式標籤規則。
+
+資料取自 [XJTU-SY 官方資料說明](https://github.com/WangBiaoXJTU/xjtu-sy-bearing-datasets) 所述資料集的[公開鏡像第一個分卷](https://huggingface.co/datasets/DavidNguyen/XJTU-SY_Bearing_Datasets/blob/274226336036cd8deb2c40b4ba323af2d11a7290/Data/XJTU-SY_Bearing_Datasets.part01.rar)。本次下載該分卷前 83,886,080 bytes（SHA-256 `a9712c0ee15d607b3c12dd7e3fe0941951dbbcda7dbdef73aa7971a0694a33ed`），完整擷取其中 Bearing1_1 的 1.csv 至 123.csv。將此軸承置於 `data/raw/XJTU-SY/35Hz12kN/Bearing1_1/`，從專案根目錄執行 `python scripts/01_xjtu_source_pilot.py` 即可重算。[逐檔 RMS](outputs/results/pilot_bearing1_1/rms.csv) · [試驗摘要](outputs/results/pilot_bearing1_1/summary.json)
+
+後續使用另外七顆來源訓練軸承檢查標記規則能否涵蓋持續退化，再以兩顆獨立來源驗證軸承選 Source-Only checkpoint。預先定義找不到連續越界時的缺值處理，並記錄每顆軸承的有效階段樣本數。正式目標工況保留至方法及超參數鎖定後評估。

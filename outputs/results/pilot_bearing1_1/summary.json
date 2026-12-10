@@ -1,0 +1,21 @@
+{
+  "bearing": "Bearing1_1",
+  "split": "Task A source train",
+  "files": 123,
+  "windows": 1968,
+  "fft_batch_shape": [
+    16,
+    2,
+    1024
+  ],
+  "baseline_files": 20,
+  "sigma_multiplier": 3,
+  "consecutive_same_channel": 5,
+  "threshold_horizontal_vertical": [
+    0.806732145395379,
+    0.668937465483351
+  ],
+  "estimated_fpt_file": 70,
+  "healthy_files": 70,
+  "degradation_files": 53
+}
