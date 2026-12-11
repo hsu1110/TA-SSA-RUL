@@ -76,3 +76,25 @@ def test_gate_ablation_lr_scales_base_rate_and_only_gated_modes_stop():
     assert records["lr"]["loss"] == records["none"]["loss"]
     assert records["loss"]["loss"] == .25 * records["none"]["loss"]
     assert math.isclose(records["lr"]["step_l2"], .25 * records["none"]["step_l2"], rel_tol=1e-4)
+
+
+def test_single_factor_alignment_targets_and_monitor():
+    model = ResNet1D18().eval()
+    stats = dict(K=2, mu_S=torch.zeros(256), V_s=torch.eye(256)[:, :2], alpha=torch.ones(2),
+                 mu_H=torch.tensor([1., -1.]), std_H_within=torch.tensor([2., 3.]), var_all=torch.tensor([9., 16.]))
+    full = TASSAAdapter(copy.deepcopy(model), stats, healthy_anchor=False)
+    torch.testing.assert_close(full.ref_mean, torch.zeros(2))
+    torch.testing.assert_close(full.ref_std.square(), stats["var_all"] + 1e-6)
+    kl = TASSAAdapter(copy.deepcopy(model), stats, loss_type="kl")
+    mean, var = torch.tensor([3., -3.]), torch.tensor([2., 1.])
+    q = torch.distributions.Normal(mean, (var + 1e-6).sqrt())
+    p = torch.distributions.Normal(stats["mu_H"], stats["std_H_within"])
+    torch.testing.assert_close(kl.alignment_cost(mean, var), torch.distributions.kl_divergence(q, p)
+                               + torch.distributions.kl_divergence(p, q))
+    moving = TASSAAdapter(copy.deepcopy(model), stats, frozen_monitor=False)
+    assert moving.encoder_frozen is None
+    x = torch.randn(16, 2, 1024)
+    moving.adapt_and_predict(x)
+    expected = moving.project(moving.model.encoder(x)).detach()
+    moving.update_gate(x)
+    torch.testing.assert_close(moving.initial[1], expected)

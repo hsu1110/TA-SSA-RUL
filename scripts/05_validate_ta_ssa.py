@@ -27,8 +27,15 @@ def check_frozen(model, source):
             raise AssertionError(f"Frozen state changed: {n}")
 
 
-def validate(gate_ablation=False):
-    if gate_ablation:
+def validate(gate_ablation=False, mechanism_ablation=False):
+    if mechanism_ablation:
+        methods = [("loss", TASSAAdapter), ("none", partial(TASSAAdapter, gate_mode="none")),
+                   ("all_life_anchor", partial(TASSAAdapter, healthy_anchor=False)),
+                   ("hard_gate", partial(TASSAAdapter, gate_mode="hard")),
+                   ("adaptive_monitor", partial(TASSAAdapter, frozen_monitor=False)),
+                   ("healthy_kl", partial(TASSAAdapter, loss_type="kl"))]
+        output = RESULTS / "mechanism_ablation"
+    elif gate_ablation:
         methods = [(mode, partial(TASSAAdapter, gate_mode=mode)) for mode in ("none", "loss", "lr")]
         output = RESULTS / "gate_ablation"
     else:
@@ -75,7 +82,7 @@ def validate(gate_ablation=False):
                     batches.append(pred)
                 if adapter:
                     check_frozen(adapter.model, source)
-                if isinstance(adapter, TASSAAdapter):
+                if isinstance(adapter, TASSAAdapter) and adapter.encoder_frozen is not None:
                     check_frozen(adapter.encoder_frozen, model.encoder.state_dict())
                 pred = torch.stack(batches)
                 if not pred.isfinite().all():
@@ -98,10 +105,10 @@ def validate(gate_ablation=False):
     scores = pd.DataFrame(scored)
     fields = ["health_mae", "degrad_rmse", "rmse"]
     reference = scores
-    if gate_ablation:
+    if gate_ablation or mechanism_ablation:
         original = pd.read_csv(RESULTS / "ta_ssa_v1_validation" / "per_seed.csv")
         reference = pd.concat([scores, original[original.method == "Source-Only"]])
-    comparisons = [("Source-Only", "source"), ("loss", "v1") if gate_ablation else ("SSA (fixed BN)", "ssa")]
+    comparisons = [("Source-Only", "source"), ("loss", "v1") if gate_ablation or mechanism_ablation else ("SSA (fixed BN)", "ssa")]
     for method, suffix in comparisons:
         base = reference[reference.method == method].set_index(["bearing", "seed"])[fields]
         for field in fields:
@@ -118,6 +125,8 @@ def validate(gate_ablation=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gate-ablation", action="store_true", help="Compare none, loss and LR gates only")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--gate-ablation", action="store_true", help="Compare none, loss and LR gates only")
+    group.add_argument("--mechanism-ablation", action="store_true", help="Run v1 and its five planned ablations")
     torch.set_num_threads(4)
-    validate(parser.parse_args().gate_ablation)
+    validate(**vars(parser.parse_args()))
