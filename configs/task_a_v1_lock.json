@@ -1,0 +1,82 @@
+{
+  "source_validation_commit": "08d987034cf5aa4d4f7f112fdcf09962fbbeca33",
+  "target_bearings": [
+    "Bearing3_1",
+    "Bearing3_2",
+    "Bearing3_3",
+    "Bearing3_4",
+    "Bearing3_5"
+  ],
+  "methods": [
+    "Source-Only",
+    "BN-adapt",
+    "FR",
+    "SSA",
+    "SSA (fixed BN)",
+    "TA-SSA v1"
+  ],
+  "v1": {
+    "gate_mode": "loss",
+    "healthy_anchor": true,
+    "frozen_monitor": true,
+    "loss_type": "w2"
+  },
+  "settings": {
+    "pca_k": 32,
+    "normalization": "selected source checkpoint",
+    "running_bn": "source, fixed",
+    "trainable": "BN affine",
+    "optimizer": "Adam",
+    "lr": 0.002,
+    "gradient_clip": 1,
+    "queue_windows": 64,
+    "initial_files": 3,
+    "steps_initial": 3,
+    "steps_later": 1,
+    "bootstrap_draws": 200,
+    "bootstrap_seed": 0,
+    "ema_new_weight": 0.3,
+    "threshold_sigma": 4.5,
+    "sigmoid_slope": 2,
+    "skip_below_gamma": 0.001,
+    "reset": "each bearing and seed",
+    "prediction": "after current-file adaptation"
+  },
+  "scoring": {
+    "baseline_files": 20,
+    "rms_sigma": 3,
+    "consecutive_same_channel": 5,
+    "healthy": "file index <= first sustained crossing",
+    "predictions": "clip each window to [0,1]",
+    "aggregation": "window metrics per bearing per seed, then equal bearing and seed weights",
+    "missing_fpt": "report unresolved and exclude from label-based scoring"
+  },
+  "source_files_sha256_lf": {
+    "src/methods/ta_ssa.py": "69cf70474091a4a16ea5d772baa1f41bf4ab0d2113c13a5242a8e845303bdab1",
+    "src/methods/online_rul.py": "5c2023d2079bcb2b7037948327cd84ae88c62899014dde26efd8f1df46174493",
+    "src/methods/source_stats.py": "8fd6490b53ccbe057974f4a61098853686c6a80da9f882cce691947fd29c3215",
+    "src/models/backbone_1d.py": "99fb9ba532b1b533c5975c85f5f280894fb41101994bee73bf51372e335edd55",
+    "src/datasets/xjtu_sy.py": "d3d8dedf364c6a5bed6a7f34c58431476ddbf1bbe2e2b07cc47a68cdd799de92",
+    "src/utils/metrics.py": "107c2735deb96a431f7a896b4a95505dcd501651739514f58e7f7df5248bda54"
+  },
+  "checkpoints": [
+    {
+      "seed": 42,
+      "epoch": 24,
+      "sha256": "2074c7c00706143f88aa37baf958e6804812959d1bd08bd45027e1a96cb175ef",
+      "stats_sha256": "f8e6721f8576f22ff17b696be486dae3a42d7273c12f1f2f0381b2970dc33e90"
+    },
+    {
+      "seed": 123,
+      "epoch": 36,
+      "sha256": "1735bdc7b5e30bd2775e322667d5d4c5d07a9680c534fe342b317ca09eb17584",
+      "stats_sha256": "c3feab52face052434bc13347604c1a2669a7a88ea9e989df9b0ce248aad018d"
+    },
+    {
+      "seed": 2026,
+      "epoch": 43,
+      "sha256": "010d67f365edc838cbee253f349c2168faa25cade00c62ee4fc6a48244aae9ff",
+      "stats_sha256": "53dbee0950b0c5499002b8430c55911ddcd4538bc38c8d5f10c4aef1ddbe9b2e"
+    }
+  ]
+}
