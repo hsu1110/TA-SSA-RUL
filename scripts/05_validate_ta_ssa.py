@@ -1,6 +1,8 @@
 """Paired Task A source validation; all three methods keep source BN statistics."""
 
+import argparse
 import copy
+from functools import partial
 from pathlib import Path
 import sys
 
@@ -25,7 +27,13 @@ def check_frozen(model, source):
             raise AssertionError(f"Frozen state changed: {n}")
 
 
-def validate():
+def validate(gate_ablation=False):
+    if gate_ablation:
+        methods = [(mode, partial(TASSAAdapter, gate_mode=mode)) for mode in ("none", "loss", "lr")]
+        output = RESULTS / "gate_ablation"
+    else:
+        methods = [("Source-Only", None), ("SSA (fixed BN)", FrozenBNSSA), ("TA-SSA v1", TASSAAdapter)]
+        output = RESULTS / "ta_ssa_v1_validation"
     traces, steps, predictions = [], [], {}
     for name in VALIDATION:
         stream = [torch.from_numpy(fft_windows(read_signal(p)).astype("float32"))
@@ -36,7 +44,7 @@ def validate():
             if stats["checkpoint_sha256"] != row.sha256 or stats["seed"] != row.seed:
                 raise ValueError("Unmatched checkpoint and source statistics")
             source = model.state_dict()
-            for method, factory in [("Source-Only", None), ("SSA (fixed BN)", FrozenBNSSA), ("TA-SSA v1", TASSAAdapter)]:
+            for method, factory in methods:
                 adapter = factory(copy.deepcopy(model), stats) if factory else None
                 batches = []
                 for idx, x in enumerate(stream, 1):
@@ -86,12 +94,16 @@ def validate():
             np.testing.assert_allclose(list(score.values()), old.loc[name, list(score)].to_numpy(float),
                                        rtol=2e-5, atol=2e-6)
         scored.append(dict(bearing=name, seed=seed, method=method, fpt=fpt, **score))
-    output = RESULTS / "ta_ssa_v1_validation"
     output.mkdir(parents=True, exist_ok=True)
     scores = pd.DataFrame(scored)
     fields = ["health_mae", "degrad_rmse", "rmse"]
-    for method, suffix in [("Source-Only", "source"), ("SSA (fixed BN)", "ssa")]:
-        base = scores[scores.method == method].set_index(["bearing", "seed"])[fields]
+    reference = scores
+    if gate_ablation:
+        original = pd.read_csv(RESULTS / "ta_ssa_v1_validation" / "per_seed.csv")
+        reference = pd.concat([scores, original[original.method == "Source-Only"]])
+    comparisons = [("Source-Only", "source"), ("loss", "v1") if gate_ablation else ("SSA (fixed BN)", "ssa")]
+    for method, suffix in comparisons:
+        base = reference[reference.method == method].set_index(["bearing", "seed"])[fields]
         for field in fields:
             scores[f"delta_{field}_vs_{suffix}"] = scores[field] - scores.join(base[field].rename("ref"),
                                                                               on=["bearing", "seed"]).ref
@@ -105,5 +117,7 @@ def validate():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gate-ablation", action="store_true", help="Compare none, loss and LR gates only")
     torch.set_num_threads(4)
-    validate()
+    validate(parser.parse_args().gate_ablation)

@@ -67,3 +67,9 @@ Task A 保留工況 3 的五顆軸承，適合檢驗較高轉速、較低負載�
 Source-Only、固定來源 BN 的 SSA 與 TA-SSA v1 共用三份 checkpoint。兩顆軸承、三個 seed 的六組配對中，v1 的健康 MAE 均低於 Source-Only，退化 RMSE 與全期 RMSE 則均升高。與固定 BN 的 SSA 相比，v1 的平均健康與退化誤差在兩顆軸承均較低；Bearing1_5 的 seed 42 是退化 RMSE 的例外。v1 和 SSA 的健康基準、損失、佇列、更新步數與門控均有差異，本次比較無法獨立估計門控的貢獻。
 
 依 seed 而定，Bearing1_5 從第 37 或 40 檔起停止更新（離線 FPT 30），Bearing2_5 從第 159、164 或 169 檔起停止（離線 FPT 122）。Bearing1_5 的 seed 42 在第 35 至 36 檔，γ 從 0.9138 降到 0.0671，但實際 BN 位移 L2 只從 0.0388 降至 0.0377；第 37 檔起為零。停止後仍使用已適應的參數持續推論。[逐顆報告與診斷圖](outputs/results/task_a/ta_ssa_v1_validation/VALIDATION.md)
+
+### 只改變門控方式的來源驗證
+
+三組保留相同健康基準、凍結的來源 BN 統計、FIFO、Adam 與初期更新步數。三種門控的健康 MAE 在 Bearing1_5 均約 0.0154，在 Bearing2_5 均約 0.0104。無門控組持續更新時，退化 RMSE 分別為 0.2532、0.5115；兩種門控的退化誤差均較低。此比較包含低於 0.001 時停止更新的效果。
+
+兩種有門控的方法逐檔 γ 與更新步數完全相同。用 γ 調 Adam 學習率，兩顆軸承退化期的累計步長都比 v1 小，但退化 RMSE 只在 Bearing1_5 的三個 seed 一致下降（平均差 −0.0052）。Bearing2_5 有一個 seed 下降、兩個上升（平均差 +0.0029）。兩種門控的退化誤差仍高於既有 Source-Only。此結果支持使用門控限制持續健康對齊，尚不足以據此將 v1 全面替換為學習率門控。[消融表與更新曲線](outputs/results/task_a/gate_ablation/ABLATION.md)

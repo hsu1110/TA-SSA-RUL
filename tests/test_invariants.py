@@ -50,3 +50,29 @@ def test_frozen_bn_v1_trajectory():
             assert torch.equal(buf, source.state_dict()[name])
     for name, tensor in ta.encoder_frozen.state_dict().items():
         assert torch.equal(tensor, source.encoder.state_dict()[name])
+
+
+def test_gate_ablation_lr_scales_base_rate_and_only_gated_modes_stop():
+    torch.manual_seed(29)
+    source = ResNet1D18().eval()
+    stats = dict(K=8, mu_S=torch.zeros(256), V_s=torch.eye(256)[:, :8], alpha=torch.ones(8),
+                 mu_H=torch.ones(8), std_H_within=torch.ones(8))
+    x = torch.randn(16, 2, 1024)
+    records = {}
+    for mode in ("none", "loss", "lr"):
+        adapter = TASSAAdapter(copy.deepcopy(source), stats, gate_mode=mode)
+        # Isolate the optimizer intervention at the same initial state and gate.
+        adapter.t = 4
+        adapter.update_gate = lambda batch: None
+        adapter.gamma = .25
+        adapter.adapt_and_predict(x)
+        records[mode] = adapter.last_steps[0]
+        adapter.adapt_and_predict(x)
+        assert adapter.last_steps[0]["lr"] == (.0005 if mode == "lr" else .002)
+        adapter.gamma = .0005
+        _, _, weight = adapter.adapt_and_predict(x)
+        assert len(adapter.last_steps) == int(mode == "none")
+        assert weight == (1. if mode == "none" else .0005)
+    assert records["lr"]["loss"] == records["none"]["loss"]
+    assert records["loss"]["loss"] == .25 * records["none"]["loss"]
+    assert math.isclose(records["lr"]["step_l2"], .25 * records["none"]["step_l2"], rel_tol=1e-4)

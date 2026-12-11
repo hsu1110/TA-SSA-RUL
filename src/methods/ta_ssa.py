@@ -43,8 +43,12 @@ class FrozenBNSSA:
 
 
 class TASSAAdapter(FrozenBNSSA):
-    def __init__(self, model, stats):
+    def __init__(self, model, stats, gate_mode="loss"):
         super().__init__(model, stats)
+        if gate_mode not in ("none", "loss", "lr"):
+            raise ValueError(f"Unknown gate mode: {gate_mode}")
+        self.gate_mode = gate_mode
+        self.base_lr = self.optimizer.param_groups[0]["lr"]
         self.encoder_frozen = copy.deepcopy(model.encoder).eval().requires_grad_(False)
         self.monitor_weights = stats["alpha"] / stats["alpha"].sum()
         self.initial = []
@@ -85,7 +89,10 @@ class TASSAAdapter(FrozenBNSSA):
     def adapt_and_predict(self, batch_x):
         self.update_gate(batch_x)
         self.last_steps = []
-        enabled = self.gamma >= 1e-3
+        weight = 1. if self.gate_mode == "none" else self.gamma
+        enabled = weight >= 1e-3
+        if self.gate_mode == "lr":
+            self.optimizer.param_groups[0]["lr"] = self.base_lr * weight
         if enabled and len(self.queue) + len(batch_x) >= 2:
             for _ in range(3 if self.t <= 3 else 1):
                 current = self.project(self.model.extract_features(batch_x))
@@ -93,10 +100,11 @@ class TASSAAdapter(FrozenBNSSA):
                 var, mean = torch.var_mean(recent, dim=0, correction=0)
                 diff_std = (var + 1e-6).sqrt() - self.stats["std_H_within"]
                 cost = (mean - self.stats["mu_H"]).square() + diff_std.square()
-                self.step(self.gamma * (self.stats["alpha"] * cost).sum())
+                loss = (self.stats["alpha"] * cost).sum()
+                self.step(weight * loss if self.gate_mode == "loss" else loss)
         with torch.no_grad():
             features = self.model.extract_features(batch_x)
             if enabled:
                 self.queue = torch.cat((self.queue, self.project(features)))[-64:].detach()
             pred = self.model.predict_from_features(features).flatten()
-        return pred, self.drift, self.gamma
+        return pred, self.drift, weight
