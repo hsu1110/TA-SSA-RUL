@@ -252,6 +252,8 @@ Task A 的來源端使用八顆訓練軸承與兩顆驗證軸承。設定、逐�
 
 ### Phase 4：離線來源子空間統計量提取 (CPU `float64`、等軸承加權)
 
+Task A 已完成三個 seed 的來源統計。各自的 `*_source_stats.pt` 位於本機 `outputs/checkpoints/`；[統計摘要](outputs/results/task_a/tta_validation/source_stats.csv) 記錄來源 checkpoint 雜湊、最小變異數與 PCA 覆蓋率。
+
 #### 任務清單
 - [ ] **4.1 實作 `scripts/03_extract_stats.py`**：
   - 載入 Phase 3 Checkpoint（含 `norm_mean`、`norm_std`），以 `model.eval()` 與 `torch.no_grad()` 掃過全部 `train_bearings`（設共有 $B_{\text{train}}$ 顆訓練軸承，第 $b$ 顆總樣本數為 $N_b$），收集 $Z_S \in \mathbb{R}^{N \times D}$、`is_healthy` 與 `bearing_id`。
@@ -284,6 +286,8 @@ Task A 的來源端使用八顆訓練軸承與兩顆驗證軸承。設定、逐�
 ---
 
 ### Phase 5：外部對照組 BN-adapt、FR 與 SSA (Online RUL)
+
+Task A 已完成兩顆來源驗證軸承的逐 seed 比較，見[分期誤差與配對差值](outputs/results/task_a/tta_validation/VALIDATION.md)。工況 3 保留至設定鎖定後評估。
 
 #### 任務清單
 - [ ] **外部對照組**：BN-adapt 僅以無標籤批次調整 BN 統計。FR 依據回歸版論文附錄 C.3，從訓練軸承離線保存特徵及線性頭輸出的直方圖與分箱資訊，目標端以 soft-binning 對齊。兩組皆沿用相同來源 checkpoint、保序批次、逐軸承重置及評估規則；記錄 BN 統計更新時機，避免同批重複寫入 running statistics。

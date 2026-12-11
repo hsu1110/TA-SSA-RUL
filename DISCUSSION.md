@@ -55,3 +55,9 @@ Task A 保留工況 3 的五顆軸承，適合檢驗較高轉速、較低負載�
 各顆的退化段長度相差很大。Bearing2_4 只有 11 個退化檔，階段平衡採樣會重複使用這些視窗。Bearing2_3 在第 128 檔出現持續偏移，約第 310 檔之後才出現更明顯的振幅上升。兩段式標籤在兩者之間已持續下降。解讀該顆的退化誤差時，應保留「首次持續越界」與物理退化速度的差異。[逐顆 FPT 曲線](outputs/results/task_a/source_fpt.png) · [訓練與驗證結果](outputs/results/task_a/SOURCE_ONLY.md)
 
 三個 seed 均訓練 80 個 epoch，依兩顆來源驗證軸承等權的 Macro-RMSE，分別選出 seed 42 的第 24、seed 123 的第 36 與 seed 2026 的第 43 個 epoch。三次驗證 Macro-RMSE 為 0.0775 ± 0.0039（樣本標準差）。Bearing1_5、Bearing2_5 的退化期 RMSE 接近（0.0762、0.0768），健康期 MAE 則相差約一倍（0.0815、0.0390）。後續健康期對齊實驗可以直接用這三份來源 checkpoint 做配對比較。
+
+### Task A 外部對照組的來源驗證
+
+三份 checkpoint 重播兩顆來源驗證軸承。Source-Only 的逐檔平均預測與訓練後報告的最大絕對差為 1.5 × 10⁻⁷。BN-adapt、FR 與 SSA 的健康 MAE、退化 RMSE 在每個軸承與 seed 的配對中皆上升。只換成當批 BN 統計的 BN-adapt，健康 MAE 就分別增加 0.1961 與 0.2213。FR 在 Bearing2_5 的健康 MAE 低於 BN-adapt，但退化 RMSE 上升至 0.4189。
+
+當批 16 個視窗都出自同一檔，處於相同壽命位置。目前結果顯示使用當批 BN 已足以使此設定的來源驗證誤差上升。FR 與 SSA 也使用當批 BN，因此單從這些結果無法將其誤差全部歸因於對齊損失。此比較仍限兩顆已用於選模的來源驗證軸承。[逐顆與逐 seed 結果](outputs/results/task_a/tta_validation/VALIDATION.md)

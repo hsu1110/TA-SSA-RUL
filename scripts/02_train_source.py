@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.datasets.xjtu_sy import TRAIN, VALIDATION, fft_windows, read_signal, source_files
 from src.models.backbone_1d import ResNet1D18
 from src.utils.device import get_device, seed_everything
+from src.utils.metrics import metrics
 
 
 def load_source(root, fpt_path):
@@ -51,17 +52,6 @@ def load_source(root, fpt_path):
 def predict(model, x, device, batch_size):
     model.eval()
     return torch.cat([model(batch.to(device)).flatten().cpu() for batch in x.split(batch_size)])
-
-
-def metrics(truth, prediction):
-    error = prediction.clamp(0, 1) - truth
-    healthy = truth == 1
-    return dict(
-        rmse=error.square().mean().sqrt().item(), mae=error.abs().mean().item(),
-        health_mae=error[healthy].abs().mean().item(),
-        degrad_rmse=error[~healthy].square().mean().sqrt().item(),
-        asymmetric_score=torch.where(error > 0, (error / .10).expm1(), (-error / .13).expm1()).mean().item(),
-    )
 
 
 def write_rows(path, rows):
