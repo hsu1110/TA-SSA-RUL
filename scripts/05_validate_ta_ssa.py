@@ -1,0 +1,109 @@
+"""Paired Task A source validation; all three methods keep source BN statistics."""
+
+import copy
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+import torch
+from torch.nn.utils import parameters_to_vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.datasets.xjtu_sy import VALIDATION, fft_windows, read_signal, source_files
+from src.methods.source_stats import RESULTS, selected_checkpoint, selections, stats_path
+from src.methods.ta_ssa import FrozenBNSSA, TASSAAdapter
+from src.utils.metrics import metrics
+
+
+def check_frozen(model, source):
+    fixed = {n for n, p in model.named_parameters() if not p.requires_grad}
+    fixed.update(n for n, _ in model.named_buffers())
+    current = model.state_dict()
+    for n in fixed:
+        if not torch.equal(current[n], source[n]):
+            raise AssertionError(f"Frozen state changed: {n}")
+
+
+def validate():
+    traces, steps, predictions = [], [], {}
+    for name in VALIDATION:
+        stream = [torch.from_numpy(fft_windows(read_signal(p)).astype("float32"))
+                  for p in source_files(Path("data/raw/XJTU-SY"), name)]
+        for row in selections():
+            model, mean, std = selected_checkpoint(row)
+            stats = torch.load(stats_path(row.seed), map_location="cpu", weights_only=True)
+            if stats["checkpoint_sha256"] != row.sha256 or stats["seed"] != row.seed:
+                raise ValueError("Unmatched checkpoint and source statistics")
+            source = model.state_dict()
+            for method, factory in [("Source-Only", None), ("SSA (fixed BN)", FrozenBNSSA), ("TA-SSA v1", TASSAAdapter)]:
+                adapter = factory(copy.deepcopy(model), stats) if factory else None
+                batches = []
+                for idx, x in enumerate(stream, 1):
+                    x = (x - mean) / (std + 1e-6)
+                    drift = gamma = raw = threshold = np.nan
+                    batch_steps = []
+                    net = 0.
+                    if adapter is None:
+                        with torch.no_grad():
+                            pred = model(x).flatten()
+                    else:
+                        with torch.no_grad():
+                            before = parameters_to_vector(adapter.affine)
+                        if isinstance(adapter, TASSAAdapter):
+                            pred, drift, gamma = adapter.adapt_and_predict(x)
+                            raw, threshold = adapter.raw_distance, adapter.threshold
+                        else:
+                            pred = adapter.adapt_and_predict(x)
+                        with torch.no_grad():
+                            net = (parameters_to_vector(adapter.affine) - before).double().norm().item()
+                        batch_steps = adapter.last_steps
+                    key = dict(bearing=name, seed=row.seed, method=method, file_idx=idx)
+                    steps.extend(dict(**key, step=j, gamma=gamma, **s) for j, s in enumerate(batch_steps, 1))
+                    traces.append(dict(**key, gamma=gamma, raw_distance=raw, drift=drift, threshold=threshold,
+                                       steps=len(batch_steps), update_l2=net,
+                                       step_path=sum(s["step_l2"] for s in batch_steps),
+                                       prediction=pred.clamp(0, 1).mean().item()))
+                    batches.append(pred)
+                if adapter:
+                    check_frozen(adapter.model, source)
+                if isinstance(adapter, TASSAAdapter):
+                    check_frozen(adapter.encoder_frozen, model.encoder.state_dict())
+                pred = torch.stack(batches)
+                if not pred.isfinite().all():
+                    raise FloatingPointError(f"{method}, {name}, seed {row.seed}")
+                predictions[name, row.seed, method] = pred
+            print(f"Completed {name}, seed {row.seed}", flush=True)
+
+    audit = pd.read_csv(RESULTS / "source_fpt.csv").set_index("bearing")
+    scored = []
+    for (name, seed, method), pred in predictions.items():
+        fpt = int(audit.at[name, "fpt"])
+        truth = ((len(pred) - torch.arange(1, len(pred) + 1)) / (len(pred) - fpt)).clamp_max(1)
+        score = metrics(truth.repeat_interleave(pred.shape[1]), pred.flatten())
+        if method == "Source-Only":
+            old = pd.read_csv(RESULTS / f"metrics_seed{seed}.csv").set_index("bearing")
+            np.testing.assert_allclose(list(score.values()), old.loc[name, list(score)].to_numpy(float),
+                                       rtol=2e-5, atol=2e-6)
+        scored.append(dict(bearing=name, seed=seed, method=method, fpt=fpt, **score))
+    output = RESULTS / "ta_ssa_v1_validation"
+    output.mkdir(parents=True, exist_ok=True)
+    scores = pd.DataFrame(scored)
+    fields = ["health_mae", "degrad_rmse", "rmse"]
+    for method, suffix in [("Source-Only", "source"), ("SSA (fixed BN)", "ssa")]:
+        base = scores[scores.method == method].set_index(["bearing", "seed"])[fields]
+        for field in fields:
+            scores[f"delta_{field}_vs_{suffix}"] = scores[field] - scores.join(base[field].rename("ref"),
+                                                                              on=["bearing", "seed"]).ref
+    scores.to_csv(output / "per_seed.csv", index=False)
+    summary = scores.groupby(["bearing", "method"], sort=False)[fields].agg(["mean", "std"])
+    summary.columns = ["_".join(c) for c in summary.columns]
+    summary.to_csv(output / "per_bearing.csv")
+    pd.DataFrame(traces).to_csv(output / "stream.csv", index=False)
+    pd.DataFrame(steps).to_csv(output / "optimizer_steps.csv", index=False)
+    print(summary)
+
+
+if __name__ == "__main__":
+    torch.set_num_threads(4)
+    validate()

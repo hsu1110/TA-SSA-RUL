@@ -7,6 +7,15 @@ from src.methods.source_stats import soft_histogram
 METHODS = ("Source-Only", "BN-adapt", "FR", "SSA")
 
 
+def ssa_loss(z, stats):
+    projection = (z - stats["mu_S"]) @ stats["V_s"]
+    variance, mean = torch.var_mean(projection, dim=0, correction=0)
+    target = variance + 1e-6
+    source = stats["var_all"]
+    divergence = .5 * ((target + mean.square()) / source + (source + mean.square()) / target - 2)
+    return (stats["alpha"] * divergence).sum()
+
+
 class OnlineRUL:
     """Independent per-bearing state. Each call consumes only the current normalized batch."""
 
@@ -37,12 +46,7 @@ class OnlineRUL:
             p = (s["fr_prob"] + 1e-8) / (1 + 1e-8 * q.shape[1])
             q = (q + 1e-8) / (1 + 1e-8 * q.shape[1])
             return .5 * ((p - q) * (p.log() - q.log())).sum()
-        projection = (z - s["mu_S"]) @ s["V_s"]
-        variance, mean = torch.var_mean(projection, dim=0, correction=0)
-        target = variance + 1e-6
-        source = s["var_all"]
-        divergence = .5 * ((target + mean.square()) / source + (source + mean.square()) / target - 2)
-        return (s["alpha"] * divergence).sum()
+        return ssa_loss(z, s)
 
     def adapt_and_predict(self, batch_x):
         if self.method == "Source-Only" or len(batch_x) < 2:

@@ -61,3 +61,9 @@ Task A 保留工況 3 的五顆軸承，適合檢驗較高轉速、較低負載�
 三份 checkpoint 重播兩顆來源驗證軸承。Source-Only 的逐檔平均預測與訓練後報告的最大絕對差為 1.5 × 10⁻⁷。BN-adapt、FR 與 SSA 的健康 MAE、退化 RMSE 在每個軸承與 seed 的配對中皆上升。只換成當批 BN 統計的 BN-adapt，健康 MAE 就分別增加 0.1961 與 0.2213。FR 在 Bearing2_5 的健康 MAE 低於 BN-adapt，但退化 RMSE 上升至 0.4189。
 
 當批 16 個視窗都出自同一檔，處於相同壽命位置。目前結果顯示使用當批 BN 已足以使此設定的來源驗證誤差上升。FR 與 SSA 也使用當批 BN，因此單從這些結果無法將其誤差全部歸因於對齊損失。此比較仍限兩顆已用於選模的來源驗證軸承。[逐顆與逐 seed 結果](outputs/results/task_a/tta_validation/VALIDATION.md)
+
+### TA-SSA v1 與固定來源 BN 的 SSA
+
+Source-Only、固定來源 BN 的 SSA 與 TA-SSA v1 共用三份 checkpoint。兩顆軸承、三個 seed 的六組配對中，v1 的健康 MAE 均低於 Source-Only，退化 RMSE 與全期 RMSE 則均升高。與固定 BN 的 SSA 相比，v1 的平均健康與退化誤差在兩顆軸承均較低；Bearing1_5 的 seed 42 是退化 RMSE 的例外。v1 和 SSA 的健康基準、損失、佇列、更新步數與門控均有差異，本次比較無法獨立估計門控的貢獻。
+
+依 seed 而定，Bearing1_5 從第 37 或 40 檔起停止更新（離線 FPT 30），Bearing2_5 從第 159、164 或 169 檔起停止（離線 FPT 122）。Bearing1_5 的 seed 42 在第 35 至 36 檔，γ 從 0.9138 降到 0.0671，但實際 BN 位移 L2 只從 0.0388 降至 0.0377；第 37 檔起為零。停止後仍使用已適應的參數持續推論。[逐顆報告與診斷圖](outputs/results/task_a/ta_ssa_v1_validation/VALIDATION.md)

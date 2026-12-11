@@ -1,0 +1,52 @@
+import copy
+import inspect
+import math
+
+import torch
+from torch.nn.utils import parameters_to_vector
+
+from src.methods.ta_ssa import FrozenBNSSA, TASSAAdapter
+from src.models.backbone_1d import ResNet1D18
+
+
+def test_frozen_bn_v1_trajectory():
+    torch.manual_seed(19)
+    source = ResNet1D18().eval()
+    stats = dict(K=8, mu_S=torch.zeros(256), V_s=torch.eye(256)[:, :8], alpha=torch.ones(8),
+                 mu_H=torch.ones(8), std_H_within=torch.ones(8), var_all=torch.ones(8))
+    model = copy.deepcopy(source)
+    ta = TASSAAdapter(model, stats)
+    baseline = FrozenBNSSA(copy.deepcopy(source), stats)
+    assert list(inspect.signature(ta.adapt_and_predict).parameters) == ["batch_x"]
+    assert list(inspect.signature(baseline.adapt_and_predict).parameters) == ["batch_x"]
+    x = torch.randn(16, 2, 1024)
+    previous = 1.
+    for idx, batch in enumerate([x, x, x, x, x * 10000, x[:1]], 1):
+        before = parameters_to_vector(ta.affine).detach()
+        queue_before = ta.queue.clone()
+        pred, drift, gamma = ta.adapt_and_predict(batch)
+        with torch.no_grad():
+            torch.testing.assert_close(pred, model(batch).flatten())
+        assert torch.isfinite(pred).all() and math.isnan(drift) == (idx < 3)
+        assert gamma <= previous and len(ta.queue) <= 64 and not ta.queue.requires_grad
+        previous = gamma
+        if idx <= 3:
+            assert gamma == 1 and len(ta.last_steps) == 3
+        elif idx == 4:
+            assert gamma > .99 and len(ta.last_steps) == 1
+            actual = (parameters_to_vector(ta.affine) - before).double().norm().item()
+            assert ta.last_steps[0]["step_l2"] == actual
+        else:
+            assert gamma < 1e-3 and not ta.last_steps
+            assert torch.equal(before, parameters_to_vector(ta.affine))
+            assert torch.equal(queue_before, ta.queue)
+    assert torch.isfinite(baseline.adapt_and_predict(x)).all()
+    assert torch.isfinite(baseline.adapt_and_predict(x[:1])).all() and not baseline.last_steps
+    for adapter in (ta, baseline):
+        for name, p in adapter.model.named_parameters():
+            if not p.requires_grad:
+                assert torch.equal(p, source.state_dict()[name])
+        for name, buf in adapter.model.named_buffers():
+            assert torch.equal(buf, source.state_dict()[name])
+    for name, tensor in ta.encoder_frozen.state_dict().items():
+        assert torch.equal(tensor, source.encoder.state_dict()[name])
