@@ -79,3 +79,11 @@ Source-Only、固定來源 BN 的 SSA 與 TA-SSA v1 共用三份 checkpoint。�
 將健康基準換成全壽命基準，Bearing1_5、Bearing2_5 的健康 MAE 分別由 0.0154、0.0104 升至 0.1937、0.2202。退化 RMSE 在 Bearing1_5 降至 0.0995，在 Bearing2_5 升至 0.1530。健康期的改善依賴基準選擇；退化期的影響隨軸承而異。
 
 在 Bearing2_5 上改用適應中編碼器監控，三個 seed 的最低 γ 分別為 0.9952、0.9311、0.9983，全部持續更新至第 339 檔。退化期平均累計步長從 v1 的 2.261 增至 14.082，退化 RMSE 由 0.1459 升至 0.5114，接近無門控的 0.5115。硬門控與軟門控共用 4.5σ 中心，硬門控的退化 RMSE 在 Bearing1_5 較低、在 Bearing2_5 較高。用對稱 KL 取代 W₂ 時，兩顆的平均退化 RMSE 均較 v1 高。這些結果僅支持在來源驗證串流上的機制判讀；工況 3 仍保留。[分期誤差、更新量與十組方法總表](outputs/results/task_a/mechanism_ablation/ABLATION.md)
+
+### 鎖定 v1 後的 Task A 工況 3 正式測試
+
+種子 42、123、2026 共用來源驗證選定的 checkpoint，各自使用配對的健康統計。六種方法在五顆軸承上共完成 90 組重播。資料來自[與來源端相同版本的六個分卷](https://huggingface.co/datasets/DavidNguyen/XJTU-SY_Bearing_Datasets/tree/274226336036cd8deb2c40b4ba323af2d11a7290/Data)，完整性核對涵蓋工況 3 全部 7,034 檔。測試前已提交[設定鎖](configs/task_a_v1_lock.json)。
+
+五顆等權後，v1 的健康 MAE 為 0.0656，低於 Source-Only 的 0.1212。Bearing3_2 至 Bearing3_5 的 12 組配對均有健康期改善。退化 RMSE 則從 Source-Only 的 0.3775 升至 0.4021，全期 RMSE 分別為 0.3067、0.3076。六種方法中，SSA 的退化 RMSE 最低（0.3236），Source-Only 的全期 RMSE 最低。Bearing3_2 的健康 MAE 從 0.0734 降至 0.0112，退化 RMSE 卻從 0.4000 升至 0.5297。逐顆結果支持描述這個分期差異，整體優於 Source-Only 的假說未獲支持。
+
+Bearing3_1 的離線 FPT 在第 24 檔，三個 seed 直到第 2414–2426 檔才首次停更。Bearing3_5 的 FPT 在第 32 檔，三個 seed 在第 9–11 檔便已停更，後續持續以當時的參數推論。以這套離線分期為參照，門控的停更時間可早於或晚於分界。[六法逐顆誤差、門控與實際更新量](outputs/results/task_a/condition3_v1/REPORT.md)

@@ -287,7 +287,7 @@ Task A 已完成三個 seed 的來源統計。各自的 `*_source_stats.pt` 位�
 
 ### Phase 5：外部對照組 BN-adapt、FR 與 SSA (Online RUL)
 
-Task A 已完成兩顆來源驗證軸承的逐 seed 比較，見[分期誤差與配對差值](outputs/results/task_a/tta_validation/VALIDATION.md)。工況 3 保留至設定鎖定後評估。
+Task A 已完成兩顆來源驗證軸承的逐 seed 比較，見[分期誤差與配對差值](outputs/results/task_a/tta_validation/VALIDATION.md)。設定已鎖定，工況 3 的五顆軸承已完成正式評估，見[六法逐顆分期結果與門控圖](outputs/results/task_a/condition3_v1/REPORT.md)。
 
 #### 任務清單
 - [ ] **外部對照組**：BN-adapt 僅以無標籤批次調整 BN 統計。FR 依據回歸版論文附錄 C.3，從訓練軸承離線保存特徵及線性頭輸出的直方圖與分箱資訊，目標端以 soft-binning 對齊。兩組皆沿用相同來源 checkpoint、保序批次、逐軸承重置及評估規則；記錄 BN 統計更新時機，避免同批重複寫入 running statistics。
