@@ -6,6 +6,7 @@ import torch
 from torch.nn.utils import parameters_to_vector
 
 from src.methods.ta_ssa import FrozenBNSSA, TASSAAdapter
+from src.methods.ta_ssa_v2 import TimingAdapter
 from src.models.backbone_1d import ResNet1D18
 
 
@@ -98,3 +99,29 @@ def test_single_factor_alignment_targets_and_monitor():
     expected = moving.project(moving.model.encoder(x)).detach()
     moving.update_gate(x)
     torch.testing.assert_close(moving.initial[1], expected)
+
+
+def test_timing_gate_counts_consecutive_warnings_and_stops_before_update():
+    torch.manual_seed(39)
+    stats = dict(K=2, mu_S=torch.zeros(256), V_s=torch.eye(256)[:, :2], alpha=torch.ones(2),
+                 mu_H=torch.zeros(2), std_H_within=torch.ones(2))
+    x = torch.randn(16, 2, 1024)
+    for sequence in ([3., 3., 0., 3., 3., 3.], [4.5]):
+        adapter = TimingAdapter(ResNet1D18().eval(), stats)
+        for _ in range(3):
+            adapter.adapt_and_predict(x)
+        initial = adapter.drift
+        for i, z in enumerate(sequence):
+            distance = initial + z * adapter.scale
+            adapter.radii = lambda values: torch.full((len(values),), distance, dtype=torch.float64)
+            before = parameters_to_vector(adapter.affine).detach()
+            queue = adapter.queue.clone()
+            adapter.adapt_and_predict(x)
+            if i < len(sequence) - 1:
+                assert len(adapter.last_steps) == 1
+        assert adapter.gamma == 0 and not adapter.last_steps
+        adapter.radii = lambda values: torch.zeros(len(values))
+        adapter.adapt_and_predict(x)
+        assert adapter.gamma == 0 and not adapter.last_steps
+        assert torch.equal(before, parameters_to_vector(adapter.affine))
+        assert torch.equal(queue, adapter.queue)

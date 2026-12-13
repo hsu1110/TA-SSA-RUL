@@ -1,6 +1,8 @@
-"""Paired Task A source validation; all three methods keep source BN statistics."""
+"""Paired Task A source validation with fixed source BN statistics."""
 
 import argparse
+import hashlib
+import json
 import copy
 from functools import partial
 from pathlib import Path
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.datasets.xjtu_sy import VALIDATION, fft_windows, read_signal, source_files
 from src.methods.source_stats import RESULTS, selected_checkpoint, selections, stats_path
 from src.methods.ta_ssa import FrozenBNSSA, TASSAAdapter
+from src.methods.ta_ssa_v2 import TimingAdapter
 from src.utils.metrics import metrics
 
 
@@ -27,8 +30,22 @@ def check_frozen(model, source):
             raise AssertionError(f"Frozen state changed: {n}")
 
 
-def validate(gate_ablation=False, mechanism_ablation=False):
-    if mechanism_ablation:
+def validate(gate_ablation=False, mechanism_ablation=False, timing_v2=False):
+    if timing_v2:
+        lock = json.loads(Path("configs/task_a_v1_lock.json").read_text(encoding="utf-8"))
+        for path, digest in lock["source_files_sha256_lf"].items():
+            if hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest:
+                raise ValueError(f"Locked source changed: {path}")
+        rows = list(selections())
+        if [r.seed for r in rows] != [c["seed"] for c in lock["checkpoints"]]:
+            raise ValueError("Unexpected seed selection")
+        for r, c in zip(rows, lock["checkpoints"]):
+            if r.sha256 != c["sha256"] or hashlib.sha256(stats_path(r.seed).read_bytes()).hexdigest() != c["stats_sha256"]:
+                raise ValueError(f"Unexpected source artifacts for seed {r.seed}")
+        methods = [("Source-Only", None), ("TA-SSA v1", partial(TASSAAdapter, **lock["v1"])),
+                   ("Hard gate", partial(TASSAAdapter, gate_mode="hard")), ("TA-SSA v2", TimingAdapter)]
+        output = RESULTS / "timing_v2_validation"
+    elif mechanism_ablation:
         methods = [("loss", TASSAAdapter), ("none", partial(TASSAAdapter, gate_mode="none")),
                    ("all_life_anchor", partial(TASSAAdapter, healthy_anchor=False)),
                    ("hard_gate", partial(TASSAAdapter, gate_mode="hard")),
@@ -109,6 +126,8 @@ def validate(gate_ablation=False, mechanism_ablation=False):
         original = pd.read_csv(RESULTS / "ta_ssa_v1_validation" / "per_seed.csv")
         reference = pd.concat([scores, original[original.method == "Source-Only"]])
     comparisons = [("Source-Only", "source"), ("loss", "v1") if gate_ablation or mechanism_ablation else ("SSA (fixed BN)", "ssa")]
+    if timing_v2:
+        comparisons = [("Source-Only", "source"), ("TA-SSA v1", "v1"), ("Hard gate", "hard")]
     for method, suffix in comparisons:
         base = reference[reference.method == method].set_index(["bearing", "seed"])[fields]
         for field in fields:
@@ -128,5 +147,6 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--gate-ablation", action="store_true", help="Compare none, loss and LR gates only")
     group.add_argument("--mechanism-ablation", action="store_true", help="Run v1 and its five planned ablations")
+    group.add_argument("--timing-v2", action="store_true", help="Compare timing v2 and three source controls")
     torch.set_num_threads(4)
     validate(**vars(parser.parse_args()))
