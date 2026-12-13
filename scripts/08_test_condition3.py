@@ -23,6 +23,14 @@ RAW = Path("data/raw/XJTU-SY/40Hz10kN")
 # Complete trajectory lengths in the original six-volume archive.
 LENGTHS = dict(Bearing3_1=2538, Bearing3_2=2496, Bearing3_3=371, Bearing3_4=1515, Bearing3_5=114)
 TRACE = ("gamma", "drift", "raw_distance", "threshold", "steps", "update_l2", "step_path")
+ABLATION_OUT = RESULTS / "condition3_ablation"
+ABLATIONS = {
+    "none": {"gate_mode": "none"},
+    "all_life_anchor": {"healthy_anchor": False},
+    "hard_gate": {"gate_mode": "hard"},
+    "adaptive_monitor": {"frozen_monitor": False},
+    "healthy_kl": {"loss_type": "kl"},
+}
 
 
 def protocol():
@@ -53,7 +61,7 @@ def prepare(bearing):
     path.replace(CACHE / f"{bearing}.npy")
 
 
-def replay(bearing, seed):
+def replay(bearing, seed, ablations=False):
     lock = protocol()
     row = SimpleNamespace(**next(r for r in lock["checkpoints"] if r["seed"] == seed))
     if hashlib.sha256(stats_path(seed).read_bytes()).hexdigest() != row.stats_sha256:
@@ -64,15 +72,18 @@ def replay(bearing, seed):
     batches = np.load(CACHE / f"{bearing}.npy", mmap_mode="c")
     if batches.shape != (LENGTHS[bearing], 16, 2, 1024):
         raise ValueError(bearing)
-    predictions, trace = [], []
-    for method in lock["methods"]:
+    methods = list(ABLATIONS) if ablations else lock["methods"]
+    predictions, traces = [], []
+    for method in methods:
+        trace = []
         model, mean, std = selected_checkpoint(row)
         if method in METHODS:
             adapter = OnlineRUL(method, model, stats)
         elif method == "SSA (fixed BN)":
             adapter = FrozenBNSSA(model, stats)
-        elif method == "TA-SSA v1":
-            adapter = TASSAAdapter(model, stats, **lock["v1"])
+        elif method == "TA-SSA v1" or method in ABLATIONS:
+            options = lock["v1"] | ABLATIONS.get(method, {})
+            adapter = TASSAAdapter(model, stats, **options)
         else:
             raise ValueError(method)
         fixed = {name for name, p in model.named_parameters() if not p.requires_grad}
@@ -82,7 +93,7 @@ def replay(bearing, seed):
         result = []
         for file_idx, batch in enumerate(batches, 1):
             x = (torch.from_numpy(batch) - mean) / (std + 1e-6)
-            if method == "TA-SSA v1":
+            if isinstance(adapter, TASSAAdapter):
                 before = parameters_to_vector(adapter.affine).detach()
                 pred, drift, gamma = adapter.adapt_and_predict(x)
                 after = parameters_to_vector(adapter.affine).detach()
@@ -107,18 +118,21 @@ def replay(bearing, seed):
         if not pred.isfinite().all():
             raise FloatingPointError(f"{bearing} {seed} {method}")
         predictions.append(pred.numpy())
+        if trace:
+            traces.append(trace)
         print(f"{bearing}, seed {seed}: {method}", flush=True)
-    folder = OUT / "replays"
+    folder = (ABLATION_OUT if ablations else OUT) / "replays"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{bearing}_{seed}.partial.npz"
-    np.savez_compressed(path, predictions=predictions, methods=lock["methods"], trace=trace, columns=TRACE,
+    np.savez_compressed(path, predictions=predictions, methods=methods, trace=traces if ablations else traces[0],
+                        columns=TRACE, overrides=json.dumps(ABLATIONS if ablations else {}, sort_keys=True),
                         lock_sha256=hashlib.sha256(LOCK.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
     path.replace(folder / f"{bearing}_{seed}.npz")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["prepare", "replay"])
+    parser.add_argument("action", choices=["prepare", "replay", "ablate"])
     parser.add_argument("bearing", choices=LENGTHS)
     parser.add_argument("--seed", type=int, choices=[42, 123, 2026])
     args = parser.parse_args()
@@ -126,6 +140,6 @@ if __name__ == "__main__":
         prepare(args.bearing)
     else:
         if args.seed is None:
-            parser.error("replay requires --seed")
+            parser.error("replay and ablate require --seed")
         torch.set_num_threads(4)
-        replay(args.bearing, args.seed)
+        replay(args.bearing, args.seed, ablations=args.action == "ablate")
