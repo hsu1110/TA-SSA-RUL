@@ -16,12 +16,12 @@ from src.utils.device import get_device, seed_everything
 from src.utils.metrics import metrics
 
 
-def load_source(root, fpt_path):
+def load_source(root, fpt_path, train_bearings=TRAIN, val_bearings=VALIDATION):
     with fpt_path.open(encoding="utf-8") as handle:
         audit = {row["bearing"]: row for row in csv.DictReader(handle)}
     signals, labels, slices, strata = [], [], {}, []
     offset = 0
-    for name in TRAIN + VALIDATION:
+    for name in tuple(train_bearings) + tuple(val_bearings):
         row = audit[name]
         if not row["fpt"]:
             raise ValueError(f"Missing source FPT: {name}")
@@ -38,11 +38,11 @@ def load_source(root, fpt_path):
         signals.append(torch.from_numpy(x))
         labels.append(y)
         slices[name] = slice(offset, offset + len(y))
-        if name in TRAIN:
+        if name in train_bearings:
             strata.extend([np.arange(offset, offset + 16 * fpt),
                            np.arange(offset + 16 * fpt, offset + len(y))])
         offset += len(y)
-    variance, mean = torch.var_mean(torch.cat(signals[:len(TRAIN)]), dim=(0, 2), correction=0)
+    variance, mean = torch.var_mean(torch.cat(signals[:len(train_bearings)]), dim=(0, 2), correction=0)
     mean, std = mean[:, None], variance.sqrt()[:, None]
     x = torch.cat(signals).sub_(mean).div_(std + 1e-6)
     return x, torch.cat(labels), slices, strata, mean, std
@@ -87,7 +87,7 @@ def train(cfg, data, seed, output, checkpoints, device):
             optim.step()
             loss_total += loss.detach() * len(batch)
         val = {}
-        for name in VALIDATION:
+        for name in cfg["val_bearings"]:
             sl = slices[name]
             prediction = predict(model, x[sl], device, cfg["batch_size"])
             val[name] = metrics(y[sl], prediction)["rmse"]
@@ -112,7 +112,7 @@ def train(cfg, data, seed, output, checkpoints, device):
     for name, sl in slices.items():
         pred = predict(model, x[sl], device, cfg["batch_size"])
         rows.append(dict(seed=seed, epoch=saved["epoch"], bearing=name,
-                         split="train" if name in TRAIN else "validation", **metrics(y[sl], pred)))
+                         split="train" if name in cfg["train_bearings"] else "validation", **metrics(y[sl], pred)))
     replay = np.mean([r["rmse"] for r in rows if r["split"] == "validation"])
     if not np.isclose(replay, best, rtol=1e-6, atol=1e-7):
         raise RuntimeError("Reloaded checkpoint did not reproduce selected validation score")
