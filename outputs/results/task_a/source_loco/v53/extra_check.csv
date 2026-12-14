@@ -1,0 +1,6 @@
+fold,reference,metric,delta,passed
+c1_to_c2,v52,health_mae,-0.003591012467608342,True
+c1_to_c2,v52,degrad_rmse,-3.4667875792315783e-06,True
+c2_to_c1,v52,health_mae,-0.0016759794088842712,True
+c2_to_c1,v52,degrad_rmse,0.0011047295623544118,False
+c2_to_c1,v51,degrad_over,0.05178404454713359,False

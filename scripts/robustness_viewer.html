@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task A ｜ v4-10 來源端穩健性驗證</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1340px;background:#f5f8fb;font:16px/1.6 "Microsoft JhengHei",sans-serif;color:#183348;padding:2vw}
+main{background:white;border:1px solid #dde6ed;padding:2.2vw;border-radius:16px}h1{font-size:clamp(22px,3vw,34px);margin:.25em 0}h2{font-size:21px;margin:24px 0 8px}
+small{letter-spacing:1px;color:#15706c;font-weight:700}.control{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+label{color:#496076;font-size:14px}select,button{font:inherit;color:#14324b;background:white;border:1px solid #b8ccdb;border-radius:6px;padding:6px;margin-left:4px}
+button{cursor:pointer;color:white;background:#155a67}img{width:100%;height:auto}p{margin:7px 0 14px}section{border-left:4px solid #c87330;padding:6px 16px;background:#fff7ee}
+table{font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0;font-size:14px;text-align:right;width:100%;white-space:nowrap}
+th,td{padding:7px 10px;border-bottom:1px solid #e5ebf1}th{background:#203e58;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0}td:first-child{background:white}
+tr.focus td{background:#dcf4ed;font-weight:bold}tr.base td{background:#ecf3fd}tr:hover td{background:#fdf3dc}
+.scroll{overflow:auto;margin:10px 0}.neg{color:#00695b}.pos{color:#aa4217}#status{font-size:14px;color:#466179}
+@media print{body,main{padding:0;border:none;background:white}table{font-size:10px}td,th{padding:3px}.scroll{overflow:visible}button{display:none}img{break-inside:avoid}}
+</style>
+<main><small>TASK A　/　工況 1、2　/　42 · 123 · 2026</small>
+<h1>v4-10 的全期誤差下降，高估風險仍在</h1>
+<section><strong>暫不鎖定，六項條件通過四項。</strong> 雙向健康 MAE 降低 57.02%，全期 RMSE 降低 6.17%。工況 2 → 1 的退化 RMSE 增加 0.00782，三個 seed 的退化期高估懲罰都上升。移除任一顆軸承，這個方向的兩項代價仍然上升。</section>
+<h2>版本與消融比較</h2>
+<div class="control">
+<label>驗證範圍<select id="scope"></select></label>
+<label>訓練 seed<select id="seed"><option value="all">三次平均</option><option>42</option><option>123</option><option>2026</option></select></label>
+<label>比較組別<select id="group"><option value="version">主要版本</option><option value="main">全部方法與消融</option><option value="probe">補充診斷</option></select></label>
+<label>數值<select id="mode"><option value="raw">原始數值</option><option value="Source-Only">相對 Source-Only</option><option value="v4_10">相對 v4-10</option><option value="parent">相對指定對照</option></select></label>
+<button onclick="window.print()">列印此頁</button></div>
+<p id="status"></p><div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<p>逐顆計分後等權平均。退化期高估與低估分量加總為退化分數。超額率為退化期高估超過 0.10 的比例，差值用百分點表示。跳幅取 v2 首次停更當檔起十次預測變化的絕對值最大值。</p>
+<h2>六組配對與十顆軸承</h2><img alt="三個 seed 的全期、退化期與高估差值" src="data:image/png;base64,@PLOT@">
+<p>工況 2 → 1 的高估懲罰增量中，43.6% 發生於停更之前，56.4% 發生於漸進切換期間。Bearing1_4 的絕對風險最高，Bearing1_5 與 Bearing1_3 的新增懲罰最大。</p>
+<p>鎖定需要重播一致、全期及健康改善、退化 RMSE 不升、全期與退化非對稱分數及退化高估分量不升、跳幅低於立即切換、逐一排除軸承後全期仍改善。退化 RMSE 及非對稱代價兩項未通過。這是重複使用來源資料的開發驗證。工況 3 未參與。</p>
+</main>
+<script>
+const {rows,labels,parents,main,probes}=@DATA@;
+const el=id=>document.getElementById(id);
+const cols=['health_mae','degrad_rmse','rmse','asymmetric_score','degrad_score','degrad_over','degrad_under','over_010','peak10'];
+const headers=['健康 MAE','退化 RMSE','全期 RMSE','全期分數','退化分數','高估分量','低估分量','超額率','跳幅'];
+const scope={both:'雙向等權',c1_to_c2:'工況 1 → 2',c2_to_c1:'工況 2 → 1'};
+for(const b of new Set(rows.map(x=>x.bearing)))scope[b]=b;
+for(const [v,n] of Object.entries(scope))el('scope').add(new Option(n,v));
+function draw(){
+ const [s,t,g,m]=['scope','seed','group','mode'].map(k=>el(k).value);
+ const data=rows.filter(r=>(s==='both'||r.fold===s||r.bearing===s)&&(t==='all'||r.seed===+t));
+ const methods=g==='main'?main:g==='probe'?['Source-Only','v2',...probes]:['Source-Only','v1','hard','v2','v3_10','v31_10','v4_1','v4_3','v4_5','v4_10','v41'];
+ const mean=(a,k)=>{let z=data.filter(r=>r.method===a);return z.reduce((v,r)=>v+r[k],0)/z.length};
+ el('status').textContent=scope[s]+'　/　每組 '+data.filter(r=>r.method==='v4_10').length+' 次重播或試算　/　'+(m==='raw'?'各欄愈低愈好':'方法減對照，綠色為下降，橘色為上升')+(g==='probe'?'。含 FPT 輔助與離線試算，排除於選模。':'');
+ el('head').innerHTML='<tr>'+['方法',...(m==='raw'?[]:['對照']),...headers].map(n=>'<th>'+n+'</th>').join('')+'</tr>';
+ el('body').innerHTML=methods.map(a=>{
+ const ref=m==='parent'?(parents[a]||(probes.includes(a)?'v2':'Source-Only')):m;
+ const cells=cols.map((k,i)=>{
+ let v=mean(a,k)-(m==='raw'?0:mean(ref,k));
+ let fmt=(v*(i===7?100:1)).toFixed(i===7?2:(i>=3&&i<=6?4:5));
+ let sign=m==='raw'||+fmt===0?'':v>0?'pos':'neg';
+ return '<td class="'+sign+'">'+(sign==='pos'?'+':'')+fmt+(i===7?(m==='raw'?'%':' pp'):'')+'</td>';
+ });
+ return '<tr class="'+(a==='v4_10'?'focus':a==='Source-Only'?'base':'')+'"><td>'+labels[a]+'</td>'+(m==='raw'?'':'<td>'+labels[ref]+'</td>')+cells.join('')+'</tr>';
+ }).join('');
+}
+document.querySelectorAll('select').forEach(x=>x.onchange=draw);
+draw();
+</script></html>

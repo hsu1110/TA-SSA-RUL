@@ -1,0 +1,9 @@
+fold,stage,phase,changed,raised,lowered,better,worse
+c1_to_c2,before,degradation,24,21,18,13,11
+c1_to_c2,before,health,546,136,420,135,409
+c1_to_c2,handoff,degradation,53,18,44,2,51
+c1_to_c2,handoff,health,8,0,8,0,8
+c2_to_c1,before,degradation,102,14,101,56,46
+c2_to_c1,before,health,326,149,246,126,200
+c2_to_c1,handoff,degradation,47,6,47,27,20
+c2_to_c1,handoff,health,12,1,12,0,12

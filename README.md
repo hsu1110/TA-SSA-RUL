@@ -1,0 +1,47 @@
+# TA-SSA｜換了轉速和負載，還能估準軸承的剩餘壽命嗎？
+
+**Task A 研究進度 · 2026 年 12 月 15 日**
+
+換了轉速或負載，健康軸承的振動也會改變。模型若把這種變化看成磨損，就會太早預測壽命快用完。可是，如果它一直把新振動當成正常現象，又可能低估真正的磨損。這份研究在找出模型該何時調整、何時停下，以及停下後該相信哪個預測。
+
+**第一次看請先讀 [從量測到 v6 的圖解導讀](docs/BEGINNER_GUIDE.md)。準備上台可直接看 [三分鐘講稿與常見問答](docs/TALK.md)。**
+
+![同一顆軸承在健康期和退化期的預測差異](docs/rul_example.png)
+
+虛線是事後標出的參考壽命。第 18 檔，綠線比藍線更接近參考值。到了第 36 檔，兩條線都估得太高，藍線反而更準。這也是我們要把健康期和退化期分開計分的原因。
+
+## 目前可以報告的結果
+
+工況 1 和 2 輪流當訓練環境與模擬新環境。共 10 顆軸承，各重播 3 次。表中誤差愈小愈好，健康期看平均錯多少，退化與全期的分數會加重較大的錯誤。
+
+| 方法 | 健康期 MAE | 退化期 RMSE | 全期 RMSE | 退化期高估超過 0.10 的比例 |
+|---|---:|---:|---:|---:|
+| 原模型 Source-Only | 0.058177 | 0.213571 | 0.155928 | 33.41% |
+| v4-10 | 0.025007 | 0.213882 | 0.146309 | 36.76% |
+| v5.4 | 0.028873 | 0.212521 | 0.146615 | 34.70% |
+| v5.5 | 0.029001 | 0.212746 | 0.146796 | 34.55% |
+| **v6** | **0.029232** | **0.211893** | **0.146453** | **34.14%** |
+
+- v6 相較原模型，健康期誤差減少 **49.75%**，退化期減少 **0.79%**，全期減少 **6.08%**。十顆軸承各自的三次平均全期誤差都降低。
+- v4-10 的全期誤差略小，v6 的退化誤差及大幅高估比例較低。若只看全期排名，會漏掉這項差別。
+- **v6 暫不定案。** 六項條件通過四項。用工況 2 訓練、工況 1 驗證時，退化誤差及高估代價仍高於原模型。
+- **先前 v1 已測過工況 3。** 上表是反覆用於開發的工況 1、2 結果。v6 尚未在工況 3 評估，不能把 6.08% 當作工況 3 成績。
+
+## 從公司電腦查資料
+
+| 想看什麼 | 直接開啟 |
+|---|---|
+| 為什麼從 v1 一直改到 v6 | [初學者導讀](docs/BEGINNER_GUIDE.md) · [實驗紀錄](DISCUSSION.md) |
+| 報告時怎麼說、老師可能問什麼 | [口頭講稿與問答](docs/TALK.md) |
+| 每顆軸承和四個方法的數字 | [逐顆比較](outputs/results/task_a/source_loco/v6/COMPARISON.md) |
+| 為什麼保留 v6 但還不定案 | [v6 分析](outputs/results/task_a/source_loco/v6/REPORT.md) · [六項標準](outputs/results/task_a/source_loco/robustness/CRITERIA.md) |
+| 所有對照實驗與每次重播 | [v1 至 v4.1](outputs/results/task_a/source_loco/robustness/TABLES.md) · [v6 與消融](outputs/results/task_a/source_loco/v6/SCORES.md) · [逐次 CSV](outputs/results/task_a/source_loco/v6/per_seed.csv) |
+| 早期工況 3 正式結果 | [v1 六法比較](outputs/results/task_a/condition3_v1/REPORT.md) · [五組消融](outputs/results/task_a/condition3_ablation/REPORT.md) |
+
+上面 Markdown 和圖片可直接在 GitHub 閱讀。要展開每個 seed 的曲線與表格，請[下載 v6 離線圖表](https://github.com/hsu1110/TA-SSA-RUL/raw/refs/heads/main/outputs/results/task_a/source_loco/v6/viewer.html)，用瀏覽器開啟下載的 HTML。若顯示程式碼，可從[檔案頁](outputs/results/task_a/source_loco/v6/viewer.html)選 Download raw file。閱讀成果不需安裝 Python。
+
+## 研究與重現
+
+TA-SSA 全名為 Transition-Aware Significant-Subspace Alignment。此處研究的是依退化狀態調整特徵對齊和壽命預測的方法。[原始計畫](PLAN.md) 和 [候選構想](RESEARCH.md) 保留早期設計，實際執行內容以各版本報告與程式為準。
+
+公開內容包含分析、程式、測試、彙整數據和圖表。原始振動檔、模型權重、處理快取與本機暫存未隨本次同步。重新跑完整實驗需要在本機備妥這些輸入，詳見 [v6 重現步驟](outputs/results/task_a/source_loco/v6/REPORT.md)。兩張入門圖可透過 [繪圖腳本](scripts/61_plot_briefing.py) 用已公開的表格重建。
