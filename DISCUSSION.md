@@ -185,3 +185,9 @@ v6 的負遷移檔次降到 226 個，十顆各自的三 seed 平均全期 RMSE 
 來源端雙向重播沿用三個 seed。證據歸零時清除舊下修權重，停更前來源降幅不足 0.04 時另減弱下修。相對只保留上修的版本，有害下修由 v6 的 810 次降至 233 次。以 Source-Only 為基準的負遷移則從 226 增到 229 個檔次。雙向健康 MAE 從 0.029232 降到 0.028649，全期 RMSE 從 0.146453 降到 0.146380，退化 RMSE 由 0.211893 增至 0.211958。
 
 工況 2 → 1 相對 v6 新增的退化 RMSE 約 97.3% 集中在 Bearing1_5、seed 2026 第 34 和 35 檔。只減少下修無法降低已有的高估。六項通過四項，暫不鎖定，工況 3 未重測。[v6.1 報告](outputs/results/task_a/source_loco/v61/REPORT.md) · [五法逐顆比較](outputs/results/task_a/source_loco/v61/COMPARISON.md) · [兩個案例](outputs/results/task_a/source_loco/v61/cases.png)
+
+### v6.2　振動漂移加上連續下降
+
+保留清除殘留，用最近三檔的振動特徵漂移，以及校準後原模型連跌三次的幅度，調節停更前的下修。雙向、seed 42、123、2026，共 30 條串流。跟 v6.1 比，34 個檔次改變，28 個在健康期，6 個在退化期。雙向健康 MAE 從 0.028649 微升至 0.028663，退化 RMSE 從 0.211958 降至 0.211838，全期 RMSE 從 0.146380 降至 0.146343。停更前最大跳幅平均由 0.040952 降至 0.039444，十檔峰值不變。
+
+排除 Bearing1_5 或 seed 2026 後，退化 RMSE 相對 v6.1 的差異在 10⁻⁷ 內。工況 2 → 1 的退化與高估代價仍比來源大。六項通過四項，暫不鎖定。工況 3 未重測。[v6.2 報告](outputs/results/task_a/source_loco/v62/REPORT.md) · [四法逐顆表](outputs/results/task_a/source_loco/v62/COMPARISON.md) · [案例](outputs/results/task_a/source_loco/v62/cases.png) · [兩種放寬消融](outputs/results/task_a/source_loco/v62/SCORES.md)

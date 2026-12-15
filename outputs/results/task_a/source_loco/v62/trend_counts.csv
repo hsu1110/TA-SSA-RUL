@@ -1,0 +1,15 @@
+fold,rule,phase,files,help,harm
+c1_to_c2,both,health,20,0,20
+c1_to_c2,drift,degradation,7,0,7
+c1_to_c2,drift,health,183,0,183
+c1_to_c2,eligible,degradation,7,0,7
+c1_to_c2,eligible,health,183,0,183
+c1_to_c2,trend,health,20,0,20
+c2_to_c1,both,degradation,6,3,3
+c2_to_c1,both,health,8,0,7
+c2_to_c1,drift,degradation,35,16,19
+c2_to_c1,drift,health,85,0,84
+c2_to_c1,eligible,degradation,35,16,19
+c2_to_c1,eligible,health,85,0,84
+c2_to_c1,trend,degradation,6,3,3
+c2_to_c1,trend,health,8,0,7

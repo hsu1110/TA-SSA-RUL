@@ -2,7 +2,7 @@
 
 **Task A 研究進度 · 2026 年 12 月 16 日**
 
-**最新進度｜v6.1 已完成來源端驗證，仍未定案。** 相較 v6，減少下修讓健康 MAE 降低 1.99%，但在退化剛開始時也可能高估壽命。工況 2 → 1 退化 RMSE 升至 0.240773。工況 3 未重測。[本輪報告](outputs/results/task_a/source_loco/v61/REPORT.md) · [兩個案例](outputs/results/task_a/source_loco/v61/cases.png) · [逐顆比較](outputs/results/task_a/source_loco/v61/COMPARISON.md) · [下載離線圖表](https://github.com/hsu1110/TA-SSA-RUL/raw/refs/heads/main/outputs/results/task_a/source_loco/v61/viewer.html)
+**最新進度｜v6.2 已完成來源端雙向驗證，暫不鎖定。** 同時看振動漂移與連續下降，保留了 v6.1 相對 v6 約 97.5% 的健康期改善量。但相對 v6.1 的退化收益幾乎都來自 Bearing1_5 同一次重播的兩檔資料。工況 3 未重測。[本輪報告](outputs/results/task_a/source_loco/v62/REPORT.md) · [兩個案例](outputs/results/task_a/source_loco/v62/cases.png) · [逐顆比較](outputs/results/task_a/source_loco/v62/COMPARISON.md) · [下載離線圖表](https://github.com/hsu1110/TA-SSA-RUL/raw/refs/heads/main/outputs/results/task_a/source_loco/v62/viewer.html)
 
 換了轉速或負載，健康軸承的振動也會改變。模型若把這種變化看成磨損，就會太早預測壽命快用完。可是，如果它一直把新振動當成正常現象，又可能低估真正的磨損。這份研究在找出模型該何時調整、何時停下，以及停下後該相信哪個預測。
 
@@ -24,6 +24,7 @@
 | v5.5 | 0.029001 | 0.212746 | 0.146796 | 34.55% |
 | **v6** | **0.029232** | **0.211893** | **0.146453** | **34.14%** |
 | v6.1 | 0.028649 | 0.211958 | 0.146380 | 34.31% |
+| v6.2 | 0.028663 | 0.211838 | 0.146343 | 34.16% |
 
 - v6 相較原模型，健康期誤差減少 **49.75%**，退化期減少 **0.79%**，全期減少 **6.08%**。十顆軸承各自的三次平均全期誤差都降低。
 - v4-10 的全期誤差略小，v6 的退化誤差及大幅高估比例較低。若只看全期排名，會漏掉這項差別。
@@ -36,7 +37,8 @@
 |---|---|
 | 為什麼從 v1 一直改到 v6 | [初學者導讀](docs/BEGINNER_GUIDE.md) · [實驗紀錄](DISCUSSION.md) |
 | 報告時怎麼說、老師可能問什麼 | [口頭講稿與問答](docs/TALK.md) |
-| 每顆軸承和四個方法的數字 | [逐顆比較](outputs/results/task_a/source_loco/v6/COMPARISON.md) |
+| 最新四方法逐顆成績及消融 | [v6.2 逐顆比較](outputs/results/task_a/source_loco/v62/COMPARISON.md) · [消融表](outputs/results/task_a/source_loco/v62/SCORES.md) · [各 seed CSV](outputs/results/task_a/source_loco/v62/per_seed.csv) |
+| 上一輪如何保護健康期 | [v6.1 報告](outputs/results/task_a/source_loco/v61/REPORT.md) · [v6.1 逐顆比較](outputs/results/task_a/source_loco/v61/COMPARISON.md) |
 | 為什麼保留 v6 但還不定案 | [v6 分析](outputs/results/task_a/source_loco/v6/REPORT.md) · [六項標準](outputs/results/task_a/source_loco/robustness/CRITERIA.md) |
 | 所有對照實驗與每次重播 | [v1 至 v4.1](outputs/results/task_a/source_loco/robustness/TABLES.md) · [v6 與消融](outputs/results/task_a/source_loco/v6/SCORES.md) · [逐次 CSV](outputs/results/task_a/source_loco/v6/per_seed.csv) |
 | 早期工況 3 正式結果 | [v1 六法比較](outputs/results/task_a/condition3_v1/REPORT.md) · [五組消融](outputs/results/task_a/condition3_ablation/REPORT.md) |

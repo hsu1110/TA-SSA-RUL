@@ -1,0 +1,14 @@
+fold,reference,metric,delta,passed
+c1_to_c2,v61,health_mae,2.481834358667931e-05,False
+c1_to_c2,v61,degrad_rmse,0.0,True
+c1_to_c2,v61,rmse,3.3785841019595697e-06,False
+c1_to_c2,v61,pre_peak,7.201234499612519e-06,False
+c1_to_c2,v61,peak10,0.0,True
+c1_to_c2,v61,degrad_over,0.0,True
+c2_to_c1,v61,health_mae,4.318143089022952e-06,False
+c2_to_c1,v61,degrad_rmse,-0.00024006260460471274,True
+c2_to_c1,v61,rmse,-7.58805742263613e-05,True
+c2_to_c1,v61,pre_peak,-0.0030247988800207737,True
+c2_to_c1,v61,peak10,0.0,True
+c2_to_c1,v61,degrad_over,-0.005111084487197104,True
+c2_to_c1,v51,degrad_over,-0.037464882372518105,True
