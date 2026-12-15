@@ -203,3 +203,9 @@ v6 的負遷移檔次降到 226 個，十顆各自的三 seed 平均全期 RMSE 
 工況 1、2 雙向驗證，seed 42、123、2026。停更前依歷史小降幅時的預測落差中位數估計健康基準，停更後若風險歸零，逐步縮小相對原回切時鐘的領先量。對照 v6.3，健康 MAE 從 0.030475 降到 0.028996，全期 RMSE 從 0.146697 降到 0.146380，退化 RMSE 從 0.211831 微降至 0.211815。回切十檔峰值從 0.078822 升到 0.079822，大幅高估多 41 個視窗，40 個來自 Bearing1_3 停更前。
 
 只加落差基準有利於健康期，退化 RMSE 升至 0.211855。只加撤回機制則降至 0.211791，其收益受到 Bearing2_4 影響。完整 v6.4 相對 v6.3 的健康與全期誤差在 13 次排除後都較低，但相對 v6.2 有 12 次全期誤差較高。既定條件通過四項，額外排除檢查未通過。暫不鎖定，工況 3 未重測。[v6.4 報告](outputs/results/task_a/source_loco/v64/REPORT.md) · [四方法逐顆表](outputs/results/task_a/source_loco/v64/COMPARISON.md) · [案例](outputs/results/task_a/source_loco/v64/cases.png) · [排除檢查](outputs/results/task_a/source_loco/v64/stability.png)
+
+### v6.5　依更新時間與振動持續異常降低健康基準信任度
+
+工況 1、2 雙向，沿用 seed 42、123、2026。保留 v6.4 的撤回加速機制，停更前只在歷史基準逐漸變舊且振動特徵持續偏離時降低信任度。跟 v6.4 比，退化 RMSE 從 0.2118145 降至 0.2118110，健康 MAE 從 0.028996 升至 0.029096，全期 RMSE 從 0.146380 升至 0.146398。十檔峰值減少 0.19%，大幅高估視窗數不變。
+
+排除 Bearing2_4 後，九顆等權退化 RMSE 為 0.193861，來源為 0.193524。再逐一排除 seed 仍落後來源。相對 v6.4 微幅改善仍在，但撤回加速相較關閉撤回由有利轉為略差。排除 Bearing1_3 時，相對 v6.4 的退化收益消失。原條件通過四項，額外排除檢查未通過。暫不鎖定，工況 3 未重測。[v6.5 報告](outputs/results/task_a/source_loco/v65/REPORT.md) · [五法逐顆表](outputs/results/task_a/source_loco/v65/COMPARISON.md) · [三組消融](outputs/results/task_a/source_loco/v65/SCORES.md) · [排除 Bearing2_4](outputs/results/task_a/source_loco/v65/without_bearing2_4.csv)
