@@ -1,0 +1,10 @@
+stage,band,phase,files,help,harm,sum_gain
+before,decline,degradation,98,51,47,0.10318473423366654
+before,decline,health,240,0,240,-1.8813462675020596
+before,weak,degradation,28,7,21,-0.011258347463575347
+before,weak,health,1296,0,1296,-5.4248208984158355
+handoff,decline,degradation,54,18,36,-0.009528207563053451
+handoff,decline,health,1,0,1,-0.01867829500338547
+handoff,low,degradation,24,2,22,-0.5254121558543074
+handoff,low,health,2,0,2,-0.05723889108862357
+handoff,weak,health,45,0,45,-0.09431036060677123

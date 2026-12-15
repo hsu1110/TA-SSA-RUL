@@ -1,0 +1,17 @@
+reference,scope,unit,metric,n,failures,worst,excluded
+Source-Only,c1_to_c2,bearing,rmse,5,0,-0.00446304190517441,Bearing2_4
+Source-Only,c1_to_c2,bearing,degrad_rmse,5,0,-2.2145124773977065e-05,Bearing2_4
+Source-Only,c1_to_c2,bearing,degrad_over,5,0,0.0,Bearing2_2
+Source-Only,c1_to_c2,seed,rmse,3,0,-0.0066166155367624714,42
+Source-Only,c1_to_c2,seed,degrad_rmse,3,0,-0.003857641541049893,42
+Source-Only,c1_to_c2,seed,degrad_over,3,0,-4.401781662366489e-06,2026
+Source-Only,c2_to_c1,bearing,rmse,5,0,-0.003103044293784482,Bearing1_5
+Source-Only,c2_to_c1,bearing,degrad_rmse,5,4,0.0009878062284634076,Bearing1_1
+Source-Only,c2_to_c1,bearing,degrad_over,5,5,0.06961666807205151,Bearing1_1
+Source-Only,c2_to_c1,seed,rmse,3,0,-0.009170743219865515,42
+Source-Only,c2_to_c1,seed,degrad_rmse,3,3,0.00092006475634656,123
+Source-Only,c2_to_c1,seed,degrad_over,3,3,0.08049011326752589,123
+v62,pooled,bearing,rmse,10,10,0.00042950614323325427,Bearing1_3
+v62,pooled,bearing,degrad_rmse,10,2,3.906554581030298e-05,Bearing1_5
+v62,pooled,seed,rmse,3,3,0.0004742734300167452,2026
+v62,pooled,seed,degrad_rmse,3,1,4.750044519928123e-05,42
