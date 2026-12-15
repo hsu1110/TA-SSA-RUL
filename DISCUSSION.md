@@ -179,3 +179,9 @@ v5.2 只在原始漂移連續三檔超標時採用 v5.1 的額外限制。另比
 工況 1、2 雙向驗證沿用 seed 42、123、2026。先檢查 v5.4 的 1,992 個可調檔次，有 322 個檔內 MSE 高於來源。v6 以三檔漂移、來源預測水準與降幅、適應及來源預測差分開控制上修及下修，跨停更點延續權重。一般負遷移的來源端 AUROC 為 0.9269，但下修權重達 0.5 時只有 45/119 次完全移除正差會降低 MSE。特徵選擇與評分使用同一批開發資料。
 
 v6 的負遷移檔次降到 226 個，十顆各自的三 seed 平均全期 RMSE 均低於來源。相較 v5.4，雙向退化 RMSE 從 0.212521 降至 0.211893，全期從 0.146615 降至 0.146453，健康 MAE 從 0.028873 升至 0.029232。2 → 1 的退化 RMSE 與高估懲罰仍比來源多 0.000686、0.064349。六項通過四項，暫不鎖定，工況 3 未參與。[v6 報告](outputs/results/task_a/source_loco/v6/REPORT.md) · [四方法逐顆表](outputs/results/task_a/source_loco/v6/COMPARISON.md) · [離線圖表](outputs/results/task_a/source_loco/v6/viewer.html) · [辨識結果](outputs/results/task_a/source_loco/v6/risk_performance.csv)
+
+### v6.1　下修訊號消失與小降幅保護
+
+來源端雙向重播沿用三個 seed。證據歸零時清除舊下修權重，停更前來源降幅不足 0.04 時另減弱下修。相對只保留上修的版本，有害下修由 v6 的 810 次降至 233 次。以 Source-Only 為基準的負遷移則從 226 增到 229 個檔次。雙向健康 MAE 從 0.029232 降到 0.028649，全期 RMSE 從 0.146453 降到 0.146380，退化 RMSE 由 0.211893 增至 0.211958。
+
+工況 2 → 1 相對 v6 新增的退化 RMSE 約 97.3% 集中在 Bearing1_5、seed 2026 第 34 和 35 檔。只減少下修無法降低已有的高估。六項通過四項，暫不鎖定，工況 3 未重測。[v6.1 報告](outputs/results/task_a/source_loco/v61/REPORT.md) · [五法逐顆比較](outputs/results/task_a/source_loco/v61/COMPARISON.md) · [兩個案例](outputs/results/task_a/source_loco/v61/cases.png)
