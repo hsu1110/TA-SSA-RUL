@@ -1,0 +1,8 @@
+stage,phase,group,files,better,worse,avoided
+before,degradation,extra_0_02,31,16,15,35
+before,degradation,within,67,37,30,12
+before,health,extra_0_02,135,0,135,0
+before,health,extra_gt_02,29,0,29,0
+before,health,no_history,3,0,3,0
+before,health,within,73,0,73,0
+handoff,degradation,residual,14,2,12,2
