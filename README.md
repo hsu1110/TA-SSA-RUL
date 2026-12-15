@@ -2,7 +2,9 @@
 
 **Task A 研究進度 · 2026 年 12 月 16 日**
 
-**最新進度｜v6.5 已完成來源端雙向驗證，暫不鎖定。** 用距上次更新的檔數與振動持續異常程度調整健康落差基準。跟 v6.4 比，退化 RMSE 只降 0.00000353，大幅高估視窗數不變。排除 Bearing2_4 後，全期仍優於來源，退化誤差則高於來源。工況 3 未重測。[本輪報告](outputs/results/task_a/source_loco/v65/REPORT.md) · [排除 Bearing2_4](outputs/results/task_a/source_loco/v65/without_bearing2_4.png) · [五方法逐顆表](outputs/results/task_a/source_loco/v65/COMPARISON.md) · [排除分析](outputs/results/task_a/source_loco/v65/stability.png) · [下載離線圖表](https://github.com/hsu1110/TA-SSA-RUL/raw/refs/heads/main/outputs/results/task_a/source_loco/v65/viewer.html)
+**最新進度｜完成 v6.5 退化誤差分解與回切上限診斷。** 退化期整體改善主要來自減少低估。v6.5 大幅高估的 16,936 個視窗次中，16,751 個在來源模型已超標。若固定回切起訖及兩個模型，只調回切期間的混合權重，即使知道真值，工況 2 → 1 仍過不了高估懲罰條件。此為來源端離線診斷，工況 3 未參與。[本輪報告](outputs/results/task_a/source_loco/error_budget/REPORT.md) · [誤差分解](outputs/results/task_a/source_loco/error_budget/decomposition.png) · [逐顆改善上限](outputs/results/task_a/source_loco/error_budget/limits.png) · [實際與理想分數表](outputs/results/task_a/source_loco/error_budget/TABLES.md)
+
+**最近模型｜v6.5 已完成來源端雙向驗證，暫不鎖定。** 用距上次更新的檔數與振動持續異常程度調整健康落差基準。跟 v6.4 比，退化 RMSE 只降 0.00000353，大幅高估視窗數不變。排除 Bearing2_4 後，全期仍優於來源，退化誤差則高於來源。工況 3 未重測。[v6.5 報告](outputs/results/task_a/source_loco/v65/REPORT.md) · [排除 Bearing2_4](outputs/results/task_a/source_loco/v65/without_bearing2_4.png) · [五方法逐顆表](outputs/results/task_a/source_loco/v65/COMPARISON.md) · [排除分析](outputs/results/task_a/source_loco/v65/stability.png) · [下載離線圖表](https://github.com/hsu1110/TA-SSA-RUL/raw/refs/heads/main/outputs/results/task_a/source_loco/v65/viewer.html)
 
 換了轉速或負載，健康軸承的振動也會改變。模型若把這種變化看成磨損，就會太早預測壽命快用完。可是，如果它一直把新振動當成正常現象，又可能低估真正的磨損。這份研究在找出模型該何時調整、何時停下，以及停下後該相信哪個預測。
 

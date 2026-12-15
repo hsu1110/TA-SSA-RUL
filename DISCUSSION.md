@@ -209,3 +209,9 @@ v6 的負遷移檔次降到 226 個，十顆各自的三 seed 平均全期 RMSE 
 工況 1、2 雙向，沿用 seed 42、123、2026。保留 v6.4 的撤回加速機制，停更前只在歷史基準逐漸變舊且振動特徵持續偏離時降低信任度。跟 v6.4 比，退化 RMSE 從 0.2118145 降至 0.2118110，健康 MAE 從 0.028996 升至 0.029096，全期 RMSE 從 0.146380 升至 0.146398。十檔峰值減少 0.19%，大幅高估視窗數不變。
 
 排除 Bearing2_4 後，九顆等權退化 RMSE 為 0.193861，來源為 0.193524。再逐一排除 seed 仍落後來源。相對 v6.4 微幅改善仍在，但撤回加速相較關閉撤回由有利轉為略差。排除 Bearing1_3 時，相對 v6.4 的退化收益消失。原條件通過四項，額外排除檢查未通過。暫不鎖定，工況 3 未重測。[v6.5 報告](outputs/results/task_a/source_loco/v65/REPORT.md) · [五法逐顆表](outputs/results/task_a/source_loco/v65/COMPARISON.md) · [三組消融](outputs/results/task_a/source_loco/v65/SCORES.md) · [排除 Bearing2_4](outputs/results/task_a/source_loco/v65/without_bearing2_4.csv)
+
+### v6.5 之後的退化誤差分解與回切空間
+
+沿用來源端雙向 30 條封存串流，退化期共 54,048 視窗次。v6.5 比來源新增 185 次大幅高估，消除 7 次。新增的 141 次來自 Bearing1_3，44 次來自 Bearing1_5。退化 RMSE 差額中，高估側增加 0.000818、低估側減少 0.002579。排除 Bearing2_4 後兩側合計轉為增加 0.000337。
+
+固定原回切範圍及兩分支，允許每窗用真值選最佳混合權重，工況 2 → 1 的高估懲罰仍比來源多 0.048827。排除該方向任一顆或任一個 seed 也未達標。允許停更後一直重新選權重時，理想懲罰可低於來源，但移除 Bearing1_4 又轉差。這些結果只用於估算上限，不當作線上模型。暫停微調回切速度，優先檢查兩分支都高估的原因。未重訓，未測工況 3。[分析報告](outputs/results/task_a/source_loco/error_budget/REPORT.md) · [完整比較](outputs/results/task_a/source_loco/error_budget/TABLES.md) · [分解公式](outputs/results/task_a/source_loco/error_budget/PROTOCOL.md)
