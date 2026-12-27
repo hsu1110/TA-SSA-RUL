@@ -215,3 +215,50 @@ v6 的負遷移檔次降到 226 個，十顆各自的三 seed 平均全期 RMSE 
 沿用來源端雙向 30 條封存串流，退化期共 54,048 視窗次。v6.5 比來源新增 185 次大幅高估，消除 7 次。新增的 141 次來自 Bearing1_3，44 次來自 Bearing1_5。退化 RMSE 差額中，高估側增加 0.000818、低估側減少 0.002579。排除 Bearing2_4 後兩側合計轉為增加 0.000337。
 
 固定原回切範圍及兩分支，允許每窗用真值選最佳混合權重，工況 2 → 1 的高估懲罰仍比來源多 0.048827。排除該方向任一顆或任一個 seed 也未達標。允許停更後一直重新選權重時，理想懲罰可低於來源，但移除 Bearing1_4 又轉差。這些結果只用於估算上限，不當作線上模型。暫停微調回切速度，優先檢查兩分支都高估的原因。未重訓，未測工況 3。[分析報告](outputs/results/task_a/source_loco/error_budget/REPORT.md) · [完整比較](outputs/results/task_a/source_loco/error_budget/TABLES.md) · [分解公式](outputs/results/task_a/source_loco/error_budget/PROTOCOL.md)
+
+
+---
+
+## 7. Architecture 2.0：封存 `v3`–`v6.5` 輸出補丁、導入雙尺度重疊架構與軸承專用骨幹（2026-12-27）
+
+### 7.1 正式封存決策
+
+依據 `error_budget` 離線診斷，`v6.5` 大幅高估的 16,936 個退化視窗次中，有 16,751 個（98.91%）在凍結的來源單幀 `ResNet1D18` 已超標；即使允許真值 Oracle 調整既有回切混合權重，工況 2 → 1 仍無法通過高估懲罰條件。故正式決議**凍結並封存 `v3`、`v3.1`、`v4.1` 與 `v5`–`v6.5` 輸出後處理補丁鏈**（保留於 Git 歷史備查，不移植至新架構），並完整保留 `v1` 鎖定檔與 78 項既有單元測試。
+
+### 7.2 整合指導教授雙時間尺度架構與三階段正交對齊
+
+- **雙尺度重疊切窗**（[src/datasets/dual_scale_xjtu.py](src/datasets/dual_scale_xjtu.py)）：
+  - 短期（Within-snapshot）：每支 CSV（32,768 點）採 `window_size=2048, stride=1024`（50% 重疊 + Hann 窗，31 個子視窗）取去 DC 之 `log1p(|rfft|)` Welch 平均頻譜 `(2, 1024)`；未正規化快取於 `data/processed/dual_scale/`。
+  - 長期（Across-snapshot）：沿檔案時間軸建立因果左填充重疊滑動序列 `seq_len=16, stride=1`。
+- **四組統一介面骨幹 B0–B3**（[src/models/bearing_backbones.py](src/models/bearing_backbones.py)）：
+  - B0 `resnet1d18`（鎖定版單幀基準包裝）、B1 `drsn1d`（Deep Residual Shrinkage Network，線上 TTA 排除 `shrinkage` 內部正規化層）、B2 `drsn_gru`（DRSN + 2 層單向因果 GRU）、B3 `drsn_mtcn`（DRSN + 多尺度分組因果 TCN + 因果門控注意力單元 GAU）。
+  - 全部保留末端單層純線性頭 `nn.Linear(256, 1)` 與 `eval()` 鎖定統計量介面。
+- **乾淨版雙尺度 TTA 與三階段正交子空間對齊**（[src/methods/ta_ssa_dual.py](src/methods/ta_ssa_dual.py)）：
+  - 改採嚴格因果即時滑動小批次（`adapt_batch_size=8`），移除陳舊離線佇列。
+  - `TA-SSA 3-Stage` 將 PCA 子空間均值偏移分解為退化平行分量 $d_{\mu,\parallel}$（沿 $V_s^\top w$）與正交工況干擾分量 $d_{\mu,\perp}$：健康期全對齊、過渡／早期退化期先關閉 $\gamma_{\parallel}$（門檻 $3.0\sigma$）僅留正交對齊、劇烈退化期關閉 $\gamma_{\perp}$（門檻 $5.5\sigma$）鎖定參數。
+
+### 7.3 Milestone 2：四組 Backbone `Source-Only` 雙向 LOCO 比較（工況 1 ↔ 2，3 seeds）
+
+完整報告與圖表：[REPORT.md](outputs/results/dual_scale/backbone_comparison/REPORT.md) · [comparison.png](outputs/results/dual_scale/backbone_comparison/comparison.png)。**工況 3 全程封鎖未參與。**
+
+| Backbone | 健康 MAE ↓ | 退化 RMSE ↓ | 全期 RMSE ↓ | 退化高估 >0.10 ↓ | 退化高估懲罰 ↓ |
+|---|---:|---:|---:|---:|---:|
+| `archived_resnet1d18_no_overlap`（參考） | 0.058177 | 0.213571 | 0.155928 | 33.41% | 85.7652 |
+| `B0 resnet1d18`（Welch 單幀） | 0.045541 ± 0.039416 | 0.248470 ± 0.032766 | 0.179119 ± 0.017788 | 47.82% | 133.1103 |
+| `B1 drsn1d`（Welch 單幀） | 0.079281 ± 0.022984 | 0.240974 ± 0.004344 | 0.179263 ± 0.001653 | 35.56% | 103.4090 |
+| **`B2 drsn_gru`（雙尺度 L=16）** | **0.024034 ± 0.009322** | **0.223311 ± 0.000710** | **0.154824 ± 0.003633** | 46.76% | 259.5664 |
+| `B3 drsn_mtcn`（雙尺度 L=16） | 0.103875 ± 0.013046 | 0.244737 ± 0.016880 | 0.199498 ± 0.011043 | **33.76%** | 129.8481 |
+
+- 相較 `B0`，`B2 drsn_gru` 取得最佳雙向全期 RMSE（`0.154824`）、退化 RMSE（`0.223311`）與健康 MAE（`0.024034`），且 `c1→c2` 退化 RMSE 降至 `0.15216`（優於舊版無重疊 `ResNet1D18` 的 `0.18731`）。
+- `B3 drsn_mtcn` 取得四組 Welch 骨幹最低之退化期大幅高估率（`33.76%`，`c1→c2` 僅 `11.71%`）。
+
+### 7.4 Milestone 3：乾淨版雙尺度 TTA 八法評測（`drsn_gru` 與 `drsn_mtcn`）
+
+完整報告與圖表：[REPORT.md](outputs/results/dual_scale/tta_loco/REPORT.md) · [criteria_check.md](outputs/results/dual_scale/tta_loco/criteria_check.md) · [tta_comparison.png](outputs/results/dual_scale/tta_loco/tta_comparison.png) · [stage_gates.png](outputs/results/dual_scale/tta_loco/stage_gates.png)。**零輸出後處理補丁，工況 3 全程封鎖未參與。**
+
+- **`drsn_mtcn`（通過 B 與 F，2/4 準則）**：三組乾淨 TA-SSA 皆大幅勝過 `Source-Only` 與全部外部 Baselines（`BN-adapt`、`FR`、`SSA`、`SSA fixed BN`）：
+  - `TA-SSA v1`：健康 MAE `0.050973`（**-50.9%**）、退化 RMSE `0.239464`（**-2.2%**）、全期 RMSE `0.171065`（**-14.3%**）。
+  - `TA-SSA v2`：健康 MAE `0.054557`（**-47.5%**）、退化 RMSE `0.238096`（**-2.7%**）、全期 RMSE `0.171679`（**-13.9%**）。
+  - `TA-SSA 3-Stage`：健康 MAE `0.053606`（**-48.4%**）、退化 RMSE `0.242220`（**-1.0%**）、全期 RMSE `0.173576`（**-13.0%**），且為三者最低大幅高估率（`39.47%`）。
+- **`drsn_gru`（0/4 準則）**：`c1→c2` 三組 TA-SSA 均勝過 `Source-Only`（`TA-SSA v2` 退化 RMSE `0.14627`、全期 RMSE `0.09971`）；`c2→c1` 健康 MAE 降至 `0.00028`，但因來源預測在 `Bearing1_4` 等軸承已飽和於 `1.0`，純健康對齊進一步推高退化誤差（`+0.050`–`+0.057`）。在此骨幹上，`TA-SSA 3-Stage` 優於 `TA-SSA v1`（退化 RMSE `0.248912` vs `0.251167`，全期 RMSE `0.167559` vs `0.168690`）。
+- **結論與後續**：在無輸出後處理補丁下，`DRSN + MTCN-GAU` 與乾淨版 TA-SSA 展現明確的跨工況雙向全期穩定改善（且 `B` 與 `F` 全數通過），但 `c2→c1` 方向的退化 RMSE 與高估懲罰仍受 `Bearing1_4` 等突發失效案例限制（未通過 `C` 與 `D`），暫不解封工況 3；後續優先針對 `c2→c1` 飽和高估與訓練正規化（防止 Welch 單筆頻譜過早收斂）進行改進。
