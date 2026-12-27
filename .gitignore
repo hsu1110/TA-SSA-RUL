@@ -9,6 +9,7 @@ data/raw/
 data/processed/
 outputs/checkpoints/
 outputs/results/*.npz
+outputs/results/**/*.npz
 
 # 外部參考專案（避免嵌套 .git 衝突，僅保留自己的筆記）
 refs/*
