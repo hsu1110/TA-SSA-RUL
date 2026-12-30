@@ -1,6 +1,8 @@
 # TA-SSA｜換了轉速和負載，還能估準軸承的剩餘壽命嗎？
 
-**Task A 研究進度 · 2026 年 12 月 16 日**
+**Task A 研究進度 · 2026 年 12 月 30 日**
+
+**Architecture 2.1（Wave 1）進度（分支 `arch-v2-dual-scale`）｜完成 `Stochastic Welch` 前處理消融、精簡四骨幹比較與乾淨版八法 TTA／淨化版 `3-Stage` 評測。** 在**零輸出後處理補丁**與**工況 3 全程封鎖**下，主力骨幹 `welch2/drsn_tcn` 搭配 `TA-SSA v2` / `3-Stage` 取得雙向全期 RMSE **`0.131140` / `0.131382`**、退化 RMSE **`0.188637` / `0.189174`**、健康 MAE **`0.006282` / `0.006460`**（全面超越舊版 `ResNet1D18 + v6` 的 `0.146453 / 0.211893 / 0.029232` 與 `arch-v2 drsn_mtcn` 的 `0.171065 / 0.239464`）。`lr_gate` 與無左填充 `snapshot_encoder` 監控皆通過動態驗證；準則檢核目前通過 **1/4（F）**，僅因 `c2→c1` `Bearing1_4`（seed 123 / 2026）仍未達 C / D 且 seed 2026 全期 RMSE 差 `Source-Only` `0.0012`，暫緩解封工況 3 並待審閱後決定 Wave 2（`EnsER-EDL`）。[Step 1 消融報告](outputs/results/dual_scale_v21/step1_input_ablation/REPORT.md) · [Step 2 骨幹報告](outputs/results/dual_scale_v21/backbone_comparison/REPORT.md) · [Step 3 TTA 報告](outputs/results/dual_scale_v21/tta_loco/REPORT.md) · [準則檢核](outputs/results/dual_scale_v21/tta_loco/criteria_check.md) · [門控與步長圖](outputs/results/dual_scale_v21/tta_loco/stage_gates.png)
 
 **Architecture 2.0 進度（2026 年 12 月 27 日｜分支 `arch-v2-dual-scale`）｜完成雙尺度重疊架構、四組軸承 Backbone（B0–B3）基準比較與乾淨版 TA-SSA／三階段正交對齊評測。** 已封存 `v3`–`v6.5` 輸出後處理補丁，保留 `v1` 鎖定檔與全套 98 項單元測試通過；**工況 3 全程封鎖未參與。** 在 `drsn_mtcn` 上，乾淨版 `TA-SSA v1` / `v2` / `3-Stage` 均大幅優於 `Source-Only` 與四組外部 Baselines（全期 RMSE 相較 `Source-Only` 降 **13.0%–14.3%**、健康 MAE 降 **47.5%–50.9%**、退化 RMSE 降 **1.0%–2.7%**），並通過跨 seed（B）與逐顆排除（F）檢核；但 `c2→c1` 退化期與高估懲罰（C、D）仍未達標，暫緩解封工況 3。[Backbone 比較報告](outputs/results/dual_scale/backbone_comparison/REPORT.md) · [Backbone 圖](outputs/results/dual_scale/backbone_comparison/comparison.png) · [雙尺度 TTA 報告](outputs/results/dual_scale/tta_loco/REPORT.md) · [準則檢核](outputs/results/dual_scale/tta_loco/criteria_check.md) · [三階段門控圖](outputs/results/dual_scale/tta_loco/stage_gates.png)
 
