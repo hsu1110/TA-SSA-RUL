@@ -235,9 +235,18 @@ class DualScaleTASSA:
         skip_threshold: float = 1e-3,
         stage1_c: float = 3.0,
         stage2_c: float = 5.5,
+        lr_gate: bool = False,
+        stage2_lr_scale: float = 0.3,
+        anchor_reg: float = 0.0,
+        preserve_weight: float = 0.0,
+        adam_betas: tuple[float, float] = (0.9, 0.999),
+        v2_stop_in_three_stage: bool = False,
+        monitor_source: str = "auto",
     ):
         if mode not in TASSA_MODES:
             raise ValueError(f"Unknown mode '{mode}'. Available: {TASSA_MODES}")
+        if monitor_source not in ("auto", "snapshot", "full"):
+            raise ValueError(f"Unknown monitor_source '{monitor_source}'")
         self.mode = mode
         self.model = model.eval().requires_grad_(False)
         self.stats = stats
@@ -250,8 +259,20 @@ class DualScaleTASSA:
         self.affine = [p for p in model.parameters() if p.requires_grad]
         if not self.affine:
             raise ValueError("No trainable affine parameters found in tta_norm_modules()")
-        self.optimizer = torch.optim.Adam(self.affine, lr=lr)
+        self.init_affine = [p.detach().clone() for p in self.affine]
+        self.base_lr = float(lr)
+        self.lr_gate = bool(lr_gate)
+        self.stage2_lr_scale = float(stage2_lr_scale)
+        self.anchor_reg = float(anchor_reg)
+        self.preserve_weight = float(preserve_weight)
+        self.adam_betas = (float(adam_betas[0]), float(adam_betas[1]))
+        self.v2_stop_in_three_stage = bool(v2_stop_in_three_stage)
+
+        self.optimizer = torch.optim.Adam(self.affine, lr=self.base_lr, betas=self.adam_betas)
         self.encoder_frozen = copy.deepcopy(model.encoder).eval().requires_grad_(False)
+        self._stage2_ref_encoder: nn.Module | None = None
+        self._stage2_reset_done = False
+
         self.buf = CausalStreamBuffer(seq_len=seq_len, adapt_batch_size=adapt_batch_size, is_temporal=model.is_temporal)
 
         self.init_files = init_files
@@ -274,7 +295,28 @@ class DualScaleTASSA:
         self.alpha = stats["alpha"]
         self.mu_H = stats["mu_H"]
         self.std_H_within = stats["std_H_within"]
-        self.monitor_weights = self.alpha / self.alpha.sum()
+
+        # Resolve padding-free snapshot PCA monitor for temporal models when available
+        has_snap_stats = ("snap_mu_S" in stats) and ("snap_V_s" in stats)
+        can_snap = bool(model.is_temporal and hasattr(self.encoder_frozen, "snapshot_encoder"))
+        if monitor_source == "snapshot":
+            if not (can_snap and has_snap_stats):
+                raise ValueError("monitor_source='snapshot' requires temporal model and snap_mu_S/snap_V_s in stats")
+            self.monitor_source = "snapshot"
+        elif monitor_source == "auto" and can_snap and has_snap_stats:
+            self.monitor_source = "snapshot"
+        else:
+            self.monitor_source = "full"
+
+        if self.monitor_source == "snapshot":
+            self.snap_mu_S = stats["snap_mu_S"]
+            self.snap_V_s = stats["snap_V_s"]
+            snap_k = self.snap_V_s.shape[1]
+            self.monitor_weights = torch.full((snap_k,), 1.0 / snap_k, dtype=self.snap_V_s.dtype)
+        else:
+            self.snap_mu_S = None
+            self.snap_V_s = None
+            self.monitor_weights = self.alpha / self.alpha.sum()
 
         # Unit degradation direction in the K-dim PCA subspace for 3-stage orthogonal alignment
         w_sub = self.V_s.T @ model.get_regression_weight().detach()
@@ -299,17 +341,38 @@ class DualScaleTASSA:
     def project(self, features: torch.Tensor) -> torch.Tensor:
         return (features - self.mu_S) @ self.V_s
 
+    def _project_monitor(self, x_snap: torch.Tensor, current_input: torch.Tensor) -> torch.Tensor:
+        if self.monitor_source == "snapshot":
+            z_snap = self.encoder_frozen.snapshot_encoder.forward_snapshots(x_snap.unsqueeze(0))
+            return (z_snap - self.snap_mu_S) @ self.snap_V_s
+        return self.project(self.encoder_frozen(current_input))
+
     def _radius(self, projection: torch.Tensor) -> torch.Tensor:
         return (((projection - self.center).square() * self.monitor_weights).sum(-1) + 1e-8).sqrt()
 
+    def _maybe_enter_stage2(self) -> None:
+        if self.mode == "three_stage" and not self._stage2_reset_done and self.gamma_par < 0.5:
+            self.optimizer.state.clear()
+            self._stage2_ref_encoder = copy.deepcopy(self.model.encoder).eval().requires_grad_(False)
+            self._stage2_reset_done = True
+
+    def _current_lr_scale(self) -> float:
+        if not self.lr_gate:
+            return 1.0
+        if self.mode == "none":
+            return 1.0
+        if self.mode == "three_stage":
+            return float(self.gamma_par + self.stage2_lr_scale * (self.gamma_perp - self.gamma_par))
+        return float(self.gamma)
+
     @torch.no_grad()
-    def _update_gate(self, current_input: torch.Tensor) -> None:
-        mon = self.project(self.encoder_frozen(current_input))  # (1, K)
+    def _update_gate(self, x_snap: torch.Tensor, current_input: torch.Tensor) -> None:
+        mon = self._project_monitor(x_snap, current_input)  # (1, K_mon)
         self.t += 1
         if self.t <= self.init_files:
             self.initial.append(mon)
             if self.t == self.init_files:
-                init_mat = torch.cat(self.initial, dim=0)  # (init_files, K)
+                init_mat = torch.cat(self.initial, dim=0)  # (init_files, K_mon)
                 self.center = init_mat.mean(dim=0)
                 radii = self._radius(init_mat)  # (init_files,)
                 rng = torch.Generator(device=init_mat.device).manual_seed(self.bootstrap_seed)
@@ -351,25 +414,82 @@ class DualScaleTASSA:
             g_perp = torch.sigmoid(torch.tensor(logit2, dtype=torch.float64)).item()
             self.gamma_perp = min(self.gamma_perp, g_perp)
             self.gamma_par = min(self.gamma_par, g_par, self.gamma_perp)
+            if self.v2_stop_in_three_stage:
+                self.warning_run = self.warning_run + 1 if self.raw_distance >= self.delta1 else 0
+                if self.warning_run >= 3:
+                    self.gamma_par = 0.0
+                if self.raw_distance >= self.delta2:
+                    self.gamma_par = 0.0
+                    self.gamma_perp = 0.0
             self.gamma = self.gamma_perp
+            self._maybe_enter_stage2()
         else:
             self.gamma_par = self.gamma_perp = self.gamma
 
-    def _compute_loss(self, mean: torch.Tensor, var: torch.Tensor) -> torch.Tensor:
+    @torch.no_grad()
+    def _stage2_ref_pred_mean(self) -> torch.Tensor | None:
+        if self._stage2_ref_encoder is None or self.preserve_weight <= 0.0:
+            return None
+        m = self.buf.live_batch_size()
+        snaps = self.buf.unique_snapshots_for_live()
+        if self.model.is_temporal:
+            z_snaps = self._stage2_ref_encoder.snapshot_encoder.forward_snapshots(snaps)
+            seq_len = self.buf.seq_len
+            z_seqs = torch.stack([z_snaps[i:i + seq_len] for i in range(m)], dim=0)
+            ref_feats = self._stage2_ref_encoder.forward_from_embeddings(z_seqs)
+        else:
+            ref_feats = self._stage2_ref_encoder(snaps)
+        return self.model.predict_from_features(ref_feats).mean()
+
+    def _compute_loss(
+        self,
+        feats: torch.Tensor,
+        mean: torch.Tensor,
+        var: torch.Tensor,
+        pred_ref_mean: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, float, float, float]:
         d_mu = mean - self.mu_H
         d_std = (var + 1e-6).sqrt() - self.std_H_within
+        zero = feats.new_tensor(0.0)
+        loss_preserve = zero
+
         if self.mode == "three_stage":
             d_mu_par, d_mu_perp = _decompose_subspace_shift(d_mu, self.u_hat)
-            loss_par = (self.alpha * d_mu_par.square()).sum()
-            loss_perp = (self.alpha * (d_mu_perp.square() + d_std.square())).sum()
-            return self.gamma_par * loss_par + self.gamma_perp * loss_perp
-        cost = d_mu.square() + d_std.square()
-        weight = 1.0 if self.mode == "none" else self.gamma
-        return weight * (self.alpha * cost).sum()
+            # Purified 3-stage loss: d_std stays in loss_par; loss_perp uses unweighted mean(alpha)
+            loss_par = (self.alpha * (d_mu_par.square() + d_std.square())).sum()
+            loss_perp = self.alpha.mean() * d_mu_perp.square().sum()
+            w_dir = max(0.0, min(1.0, self.gamma_par / (self.gamma_perp + 1e-8)))
+            if self.lr_gate:
+                loss_align = w_dir * loss_par + loss_perp
+            else:
+                loss_align = self.gamma_par * loss_par + self.gamma_perp * loss_perp
+            if self.preserve_weight > 0.0 and pred_ref_mean is not None and w_dir < 1.0:
+                pred_mean = self.model.predict_from_features(feats).mean()
+                loss_preserve = (1.0 - w_dir) * self.preserve_weight * (pred_mean - pred_ref_mean).square()
+        else:
+            cost = d_mu.square() + d_std.square()
+            base_cost = (self.alpha * cost).sum()
+            if self.lr_gate or self.mode == "none":
+                loss_align = base_cost
+            else:
+                loss_align = self.gamma * base_cost
 
-    def _step(self, loss: torch.Tensor) -> None:
+        if self.anchor_reg > 0.0:
+            loss_anchor = self.anchor_reg * sum(
+                (p - p0).square().sum() for p, p0 in zip(self.affine, self.init_affine)
+            )
+        else:
+            loss_anchor = zero
+
+        total = loss_align + loss_preserve + loss_anchor
+        return total, float(loss_align.item()), float(loss_preserve.item()), float(loss_anchor.item())
+
+    def _step(self, loss: torch.Tensor, parts: tuple[float, float, float]) -> None:
         if not loss.isfinite():
             raise FloatingPointError("Nonfinite dual-scale TA-SSA loss")
+        lr_now = self.base_lr * self._current_lr_scale()
+        for pg in self.optimizer.param_groups:
+            pg["lr"] = lr_now
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
         grad = nn.utils.clip_grad_norm_(self.affine, self.grad_clip, error_if_nonfinite=True)
@@ -380,29 +500,73 @@ class DualScaleTASSA:
         self.last_steps.append(
             dict(
                 loss=loss.item(),
+                loss_align=parts[0],
+                loss_preserve=parts[1],
+                loss_anchor=parts[2],
                 grad_norm=grad.item(),
-                lr=self.optimizer.param_groups[0]["lr"],
+                lr=lr_now,
                 step_l2=disp,
             )
         )
 
     def adapt_and_predict(self, x_snap: torch.Tensor) -> tuple[torch.Tensor, float, float]:
         self.buf.push(x_snap)
-        self._update_gate(self.buf.current_input())
+        self._update_gate(x_snap, self.buf.current_input())
         self.last_steps = []
         active_gamma = 1.0 if self.mode == "none" else (self.gamma_perp if self.mode == "three_stage" else self.gamma)
         enabled = active_gamma >= self.skip_threshold
         m = self.buf.live_batch_size()
         if enabled and m >= 2:
             n_steps = self.steps_initial if self.t <= self.init_files else self.steps_later
+            pred_ref_mean = self._stage2_ref_pred_mean() if self.mode == "three_stage" else None
             for _ in range(n_steps):
                 feats, _ = _extract_live_features(self.model, self.buf)
                 proj = self.project(feats)
                 var, mean = torch.var_mean(proj, dim=0, correction=0)
-                loss = self._compute_loss(mean, var)
-                self._step(loss)
+                loss, la, lp, lanc = self._compute_loss(feats, mean, var, pred_ref_mean=pred_ref_mean)
+                self._step(loss, (la, lp, lanc))
 
         # Update-then-Predict
         with torch.no_grad():
             pred = self.model(self.buf.current_input()).flatten()
         return pred, self.drift, active_gamma
+
+
+def append_snapshot_stats(
+    stats: dict,
+    snap_features: list[torch.Tensor],
+    healthy_counts: list[int],
+    snap_k: int = 16,
+) -> dict:
+    """Append equal-bearing CPU float64 PCA basis of 128-dim snapshot_encoder features.
+
+    Used strictly as an unweighted padding-free drift monitor to eliminate the
+    init_files < seq_len left-padding exit cliff in temporal models.
+    """
+    z = [values.double().cpu() for values in snap_features]
+    if not z:
+        raise ValueError("snap_features must be non-empty")
+    dim = z[0].shape[1]
+    k = min(int(snap_k), dim)
+    mu = torch.stack([x.mean(0) for x in z]).mean(0)
+    centered = [x - mu for x in z]
+    cov = torch.stack([(x.T @ x) / len(x) for x in centered]).mean(0)
+    eig, basis = torch.linalg.eigh(cov)
+    basis = basis[:, -k:].flip((1,))
+    projected = [x @ basis for x in centered]
+    torch.testing.assert_close(basis.T @ basis, torch.eye(k, dtype=torch.float64))
+    torch.testing.assert_close(
+        torch.stack([x.mean(0) for x in projected]).mean(0),
+        torch.zeros(k, dtype=torch.float64),
+        rtol=1e-5,
+        atol=1e-6,
+    )
+    if not (mu.isfinite().all() and basis.isfinite().all()):
+        raise ValueError("Nonfinite snapshot PCA statistics")
+    updated = dict(stats)
+    updated["snap_K"] = k
+    updated["snap_mu_S"] = mu.float()
+    updated["snap_V_s"] = basis.float()
+    updated["snap_explained_var_ratio"] = float((eig[-k:].sum() / eig.sum().clamp_min(1e-12)).item())
+    updated["snap_healthy_windows"] = [int(h) for h in healthy_counts]
+    return updated

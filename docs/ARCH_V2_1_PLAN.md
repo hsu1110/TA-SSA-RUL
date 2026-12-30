@@ -243,3 +243,26 @@
 2. **訓練端非對稱損失（Asymmetric Training Loss）或 Huber Loss**：目前維持標準 `MSELoss` 與舊版公平比較；若 Wave 1＋Wave 2 跑完後 C 已通過而唯獨 D（指數高估懲罰）差臨門一腳，再評估是否在來源訓練加入輕微非對稱懲罰。
 3. **退化期單調遞減自監督約束（Monotonicity Loss）**：先觀察解除飽和＋精準 `[\tau_L, \tau_R]` 後的退化曲線品質，若退化段仍有震盪才當作額外正則選項。
 4. **分階段多預測頭（如 Zhan et al. 2026 的獨立 H/T/D 預測分支）**：每 fold 僅 4 顆訓練軸承，獨立訓三分支過擬合風險高，且偏離單一純線性頭子空間對齊主軸；僅當單一線性頭在 Wave 2 後仍明顯受限於非線性分段映射時再考慮。
+
+
+---
+
+## 8. 審查修訂補充（2026-12-30）
+
+以下 5 項為啟動 Wave 1（`arch-v2.1`）實作前確認並落實的技術修訂，與前文規格併行生效：
+
+1. **無左填充監控器統計（128 維 `snapshot_encoder` PCA）**
+   - 時序骨幹（`is_temporal = True`）之 `source_stats` 同步保存 `snapshot_encoder`（128 維）的等軸承未加權 PCA 投影基：`snap_mu_S`、`snap_V_s`、`snap_k = 16`、`snap_explained_var_ratio`。
+   - 監控距離採**未加權**均方距離（各維權重均為 `1 / snap_k`），徹底排除左填充退出懸崖與回歸權重 `alpha` 偏差；非時序骨幹維持原有 256 維 PCA 監控。
+2. **`Adam` 動量重置與損失分項紀錄（含 `loss_preserve` 非零梯度修正）**
+   - `DualScaleTASSA` 採用 `adam_betas = [0.5, 0.99]`，並於 `three_stage` 由 Stage 1 切換至 Stage 2（`gamma_par < 0.5`）時單次執行 `optimizer.state.clear()`，避免殘留動量跨階段推進。
+   - **梯度有效性修正**：若在 `steps_later = 1` 下將 `loss_preserve` 錨定至「當步更新前」自身參數，則於 `theta = theta_pre` 處恆有 `pred_mean - pred_pre_mean = 0`，導致梯度恆為零。因此於 Stage 1 → 2 切換瞬間單次凍結快照 `self._stage2_ref_encoder`（不含任何標籤或未來資訊），在 Stage 2 以當批 `pred_ref_mean` 作為無標籤參考基準，使 `loss_preserve` 在單步更新下亦具備真實可微保護梯度，同時不會將已適應特徵拉回未適應的 Source-Only。
+   - `last_steps` 拆分記錄 `loss_align`、`loss_preserve`、`loss_anchor`、`lr`、`step_l2`。
+3. **輸入模式權重隔離與 3-Epoch 移動平均選模**
+   - 2 通道（`welch2`）與 4 通道（`delta4`）之權重與統計量嚴格隔離於 `outputs/checkpoints/dual_scale_v21/{input_mode}/{backbone}/`。
+   - 3-epoch 移動平均選模於 `epoch >= 5`（`min_select_epoch = 5`）時，只要 `mean(val_rmse[e-2:e+1])` 創歷史新低，即保存第 `e` 個 epoch 權重。
+4. **因果相對特徵線上/離線一致性驗證**
+   - 實作有狀態 `CausalSnapshotPreprocessor`，並透過單元測試驗證 `t = 1..10` 與 `t > 10` 的逐檔線上處理輸出與離線 `compute_causal_features` 完全一致，且擾動未來檔案對過去特徵為零影響。
+5. **Wave 2（`EnsER-EDL`）啟動前必修正項預告（本波暫不實作）**
+   - 取消線上 per-bearing Running Min-Max（改用來源鎖定分位數/邊界）；
+   - 將 EDL 序列分類器精簡至 `< 2k` 參數並改採留一軸承 OOF 門檻校準，待 Wave 1 驗證完成並由使用者審核後再啟動 Wave 2。
